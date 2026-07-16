@@ -1,0 +1,26 @@
+"""Real MCP protocol round-trip against the actual .env vault + real Ollama.
+
+Marked requires_ollama and excluded from default `pytest` runs - this is a manual
+regression check, not something CI should depend on a live Ollama instance for.
+"""
+
+import pytest
+from mcp.shared.memory import create_connected_server_and_client_session
+
+from obsidian_ai.server import mcp
+
+pytestmark = pytest.mark.requires_ollama
+
+
+@pytest.mark.asyncio
+async def test_tools_are_registered_and_callable():
+    async with create_connected_server_and_client_session(mcp._mcp_server) as session:
+        tools = await session.list_tools()
+        names = {t.name for t in tools.tools}
+        assert names == {"search_notes", "read_note", "list_notes", "get_context"}
+
+        result = await session.call_tool("list_notes", {})
+        assert result.content
+
+        result = await session.call_tool("search_notes", {"query": "hardware policy", "limit": 3})
+        assert result.content
