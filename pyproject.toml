@@ -45,3 +45,7 @@ line-length = 100
 [tool.mypy]
 python_version = "3.12"
 warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = "lancedb.*"
+ignore_missing_imports = true

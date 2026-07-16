@@ -1,1 +1,53 @@
-"""Settings and provider factory functions — the only place a concrete backend is chosen."""
+"""Settings and provider factory functions.
+
+This module is the ONLY place a concrete VectorStore/EmbeddingProvider backend is
+chosen. IndexService and everything above it depend only on the Protocols in
+vectorstore/base.py and embeddings/base.py - swapping backends means adding a branch
+here, nothing else.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from obsidian_ai.embeddings.base import EmbeddingProvider
+from obsidian_ai.vectorstore.base import VectorStore
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    vault_path: Path
+    lancedb_path: Path = Path("./data/vault-index")
+    state_db_path: Path = Path("./data/index_state.db")
+
+    ollama_host: str = "http://localhost:11434"
+    embedding_model: str = "nomic-embed-text"
+    embedding_dim: int = 768
+
+    watch_debounce_ms: int = 400
+
+    vector_store_backend: str = "lancedb"
+    embedding_backend: str = "ollama"
+
+
+def get_vector_store(settings: Settings) -> VectorStore:
+    if settings.vector_store_backend == "lancedb":
+        from obsidian_ai.vectorstore.lancedb_store import LanceDBVectorStore
+
+        return LanceDBVectorStore(settings.lancedb_path, dimension=settings.embedding_dim)
+    raise ValueError(f"unknown vector_store_backend: {settings.vector_store_backend!r}")
+
+
+def get_embedding_provider(settings: Settings) -> EmbeddingProvider:
+    if settings.embedding_backend == "ollama":
+        from obsidian_ai.embeddings.ollama_provider import OllamaEmbeddingProvider
+
+        return OllamaEmbeddingProvider(
+            host=settings.ollama_host,
+            model=settings.embedding_model,
+            dimension=settings.embedding_dim,
+        )
+    raise ValueError(f"unknown embedding_backend: {settings.embedding_backend!r}")

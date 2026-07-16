@@ -1,0 +1,87 @@
+"""IndexPipeline.reconcile_full_vault() against the real sample_vault fixtures, with a
+real tmp LanceDB but fake (deterministic) embeddings — no live Ollama required.
+"""
+
+from pathlib import Path
+
+from obsidian_ai.indexing.pipeline import IndexPipeline
+from obsidian_ai.indexing.state_store import StateStore
+from obsidian_ai.services.vault_service import VaultService
+from obsidian_ai.vectorstore.lancedb_store import LanceDBVectorStore
+from tests.fixtures.fake_embedding_provider import FakeEmbeddingProvider
+
+FIXTURES = Path(__file__).parent.parent / "fixtures" / "sample_vault"
+
+
+def _make_pipeline(vault_path: Path, tmp_path: Path) -> IndexPipeline:
+    return IndexPipeline(
+        vault_path=vault_path,
+        vault_service=VaultService(vault_path),
+        embedding_provider=FakeEmbeddingProvider(dimension=8),
+        vector_store=LanceDBVectorStore(tmp_path / "db", dimension=8),
+        state_store=StateStore(tmp_path / "state.db"),
+    )
+
+
+def test_reconcile_indexes_the_real_sample_vault(tmp_path: Path):
+    pipeline = _make_pipeline(FIXTURES, tmp_path)
+    report = pipeline.reconcile_full_vault()
+
+    assert not report.errors
+    assert "headings.md" in report.indexed
+    assert "Projects/Project A.md" in report.indexed
+    assert "Robin's Notes.md" in report.indexed
+    # frontmatter-only and empty notes produce zero chunks but must not error
+    assert "frontmatter_only.md" in report.indexed
+    assert "empty.md" in report.indexed
+
+
+def test_reconcile_is_idempotent_when_nothing_changed(tmp_path: Path):
+    pipeline = _make_pipeline(FIXTURES, tmp_path)
+    pipeline.reconcile_full_vault()
+    second = pipeline.reconcile_full_vault()
+
+    assert second.indexed == []
+    assert len(second.unchanged) > 0
+
+
+def test_shrinking_file_end_to_end(tmp_path: Path):
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    note = vault / "shrinking.md"
+    note.write_text("\n\n".join(f"## Section {i}\n\nContent {i}." for i in range(5)))
+
+    pipeline = _make_pipeline(vault, tmp_path)
+    pipeline.reconcile_full_vault()
+
+    results_before = pipeline.vector_store.search([0.0] * 8, limit=100, include_conflicts=True)
+    assert len({r.chunk_index for r in results_before if r.path == "shrinking.md"}) == 5
+
+    note.write_text("\n\n".join(f"## Section {i}\n\nNew {i}." for i in range(3)))
+    pipeline.reconcile_full_vault()
+
+    results_after = pipeline.vector_store.search([0.0] * 8, limit=100, include_conflicts=True)
+    remaining = sorted(r.chunk_index for r in results_after if r.path == "shrinking.md")
+    assert remaining == [0, 1, 2]
+
+
+def test_deleting_file_from_disk_removes_it_from_index(tmp_path: Path):
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    (vault / "temp.md").write_text("# Temp\n\nWill be deleted.")
+
+    pipeline = _make_pipeline(vault, tmp_path)
+    pipeline.reconcile_full_vault()
+    assert any(
+        r.path == "temp.md"
+        for r in pipeline.vector_store.search([0.0] * 8, limit=100, include_conflicts=True)
+    )
+
+    (vault / "temp.md").unlink()
+    report = pipeline.reconcile_full_vault()
+
+    assert report.deleted == ["temp.md"]
+    assert not any(
+        r.path == "temp.md"
+        for r in pipeline.vector_store.search([0.0] * 8, limit=100, include_conflicts=True)
+    )
