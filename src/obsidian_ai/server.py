@@ -38,7 +38,9 @@ def build_app_context(settings: Settings) -> AppContext:
         vector_store=vector_store,
         state_store=StateStore(settings.state_db_path),
     )
-    index_service = IndexService(vector_store, embedding_provider, pipeline)
+    index_service = IndexService(
+        vector_store, embedding_provider, pipeline, write_lock_path=settings.write_lock_path
+    )
     memory_service = MemoryService(vault_service)
     return AppContext(
         settings=settings,

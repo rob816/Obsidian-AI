@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 
 from obsidian_ai.config import Settings, get_embedding_provider, get_vector_store
+from obsidian_ai.indexing.cross_process_lock import CrossProcessLock
 from obsidian_ai.indexing.pipeline import IndexPipeline
 from obsidian_ai.indexing.state_store import StateStore
 from obsidian_ai.logging_setup import configure_logging
@@ -27,7 +28,10 @@ def main() -> None:
         state_store=StateStore(settings.state_db_path),
     )
 
-    report = pipeline.reconcile_full_vault()
+    # A real MCP server process may be running concurrently (e.g. Claude Desktop
+    # with an open chat) - this must not race with its writes to the same index.
+    with CrossProcessLock(settings.write_lock_path):
+        report = pipeline.reconcile_full_vault()
     print(
         f"indexed={len(report.indexed)} unchanged={len(report.unchanged)} "
         f"skipped={len(report.skipped)} deleted={len(report.deleted)} "

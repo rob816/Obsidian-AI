@@ -2,6 +2,8 @@
 tool already made and would otherwise redundantly reindex/log it a second time.
 """
 
+from pathlib import Path
+
 import obsidian_ai.services.index_service as index_service_module
 from obsidian_ai.indexing.pipeline import ReindexOutcome
 from obsidian_ai.services.index_service import IndexService
@@ -22,18 +24,19 @@ class _CountingPipeline:
         self.delete_calls.append(relative_path)
 
 
-def _make_service() -> tuple[IndexService, _CountingPipeline]:
+def _make_service(tmp_path: Path) -> tuple[IndexService, _CountingPipeline]:
     pipeline = _CountingPipeline()
     service = IndexService(
         vector_store=FakeVectorStore(),
         embedding_provider=FakeEmbeddingProvider(),
         pipeline=pipeline,  # type: ignore[arg-type]
+        write_lock_path=tmp_path / "write.lock",
     )
     return service, pipeline
 
 
-def test_watcher_change_is_suppressed_right_after_a_tool_write():
-    service, pipeline = _make_service()
+def test_watcher_change_is_suppressed_right_after_a_tool_write(tmp_path: Path):
+    service, pipeline = _make_service(tmp_path)
     service.reindex_path("note.md")  # simulates create_note/update_note's own call
     assert pipeline.reindex_calls == ["note.md"]
 
@@ -41,18 +44,18 @@ def test_watcher_change_is_suppressed_right_after_a_tool_write():
     assert pipeline.reindex_calls == ["note.md"]  # not called a second time
 
 
-def test_watcher_change_for_a_different_path_is_not_suppressed():
-    service, pipeline = _make_service()
+def test_watcher_change_for_a_different_path_is_not_suppressed(tmp_path: Path):
+    service, pipeline = _make_service(tmp_path)
     service.reindex_path("a.md")
     service._handle_watcher_change("b.md")
     assert pipeline.reindex_calls == ["a.md", "b.md"]
 
 
-def test_repeated_watcher_fires_all_stay_suppressed_within_the_window():
+def test_repeated_watcher_fires_all_stay_suppressed_within_the_window(tmp_path: Path):
     """The marker must not be consumed on first suppression - the watcher genuinely
     fires more than once for a single write in practice, and every one of those
     needs to keep seeing 'already known about', not just the first."""
-    service, pipeline = _make_service()
+    service, pipeline = _make_service(tmp_path)
     service.reindex_path("note.md")
 
     service._handle_watcher_change("note.md")
@@ -62,8 +65,8 @@ def test_repeated_watcher_fires_all_stay_suppressed_within_the_window():
     assert pipeline.reindex_calls == ["note.md"]
 
 
-def test_watcher_remove_is_suppressed_right_after_a_tool_delete():
-    service, pipeline = _make_service()
+def test_watcher_remove_is_suppressed_right_after_a_tool_delete(tmp_path: Path):
+    service, pipeline = _make_service(tmp_path)
     service.delete_path("note.md")  # simulates move_to_trash's own call
     assert pipeline.delete_calls == ["note.md"]
 
@@ -71,8 +74,8 @@ def test_watcher_remove_is_suppressed_right_after_a_tool_delete():
     assert pipeline.delete_calls == ["note.md"]
 
 
-def test_watcher_change_after_the_suppression_window_is_not_suppressed(monkeypatch):
-    service, pipeline = _make_service()
+def test_watcher_change_after_the_suppression_window_is_not_suppressed(tmp_path: Path, monkeypatch):
+    service, pipeline = _make_service(tmp_path)
     service.reindex_path("note.md")
 
     real_monotonic = index_service_module.time.monotonic

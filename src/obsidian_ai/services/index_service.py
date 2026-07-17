@@ -1,8 +1,12 @@
 """Owns VectorStore + EmbeddingProvider + IndexPipeline; exposes search/get_context; serializes writes.
 
 All mutating access to the vector store / state store (from tool calls AND the
-watcher thread) goes through the single lock here - reads (search/get_context) don't
-wait on it.
+watcher thread) goes through the lock here - reads (search/get_context) don't wait on
+it. This also acquires a cross-process file lock: Claude Desktop spawns one server
+subprocess PER OPEN CHAT that references this tool, so with more than one chat open,
+multiple independent processes share the same on-disk index. threading.Lock alone
+does nothing across processes - verified experimentally that two concurrent processes
+writing at once can produce duplicate rows for the same note without it.
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ import time
 from pathlib import Path
 
 from obsidian_ai.embeddings.base import EmbeddingProvider
+from obsidian_ai.indexing.cross_process_lock import CrossProcessLock
 from obsidian_ai.indexing.pipeline import IndexPipeline, ReconcileReport, ReindexOutcome
 from obsidian_ai.indexing.watcher import VaultWatcher
 from obsidian_ai.models.chunk import SearchResult
@@ -40,11 +45,13 @@ class IndexService:
         vector_store: VectorStore,
         embedding_provider: EmbeddingProvider,
         pipeline: IndexPipeline,
+        write_lock_path: Path,
     ) -> None:
         self.vector_store = vector_store
         self.embedding_provider = embedding_provider
         self.pipeline = pipeline
         self._write_lock = threading.Lock()
+        self._cross_process_lock = CrossProcessLock(write_lock_path)
         self._watcher: VaultWatcher | None = None
         self._recently_written: dict[str, float] = {}
         self._recently_written_lock = threading.Lock()
@@ -64,18 +71,18 @@ class IndexService:
         return self.search(query, limit=limit)
 
     def reindex_path(self, relative_path: str) -> ReindexOutcome:
-        with self._write_lock:
+        with self._write_lock, self._cross_process_lock:
             outcome = self.pipeline.reindex_path(relative_path)
         self._mark_self_written(relative_path)
         return outcome
 
     def delete_path(self, relative_path: str) -> None:
-        with self._write_lock:
+        with self._write_lock, self._cross_process_lock:
             self.pipeline.delete_path(relative_path)
         self._mark_self_written(relative_path)
 
     def reconcile_full_vault(self) -> ReconcileReport:
-        with self._write_lock:
+        with self._write_lock, self._cross_process_lock:
             return self.pipeline.reconcile_full_vault()
 
     def _mark_self_written(self, relative_path: str) -> None:
