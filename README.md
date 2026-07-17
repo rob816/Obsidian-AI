@@ -1,53 +1,79 @@
 # Obsidian AI
 
-An MCP server that gives Claude Desktop semantic search, note creation, and (confirmed)
-note editing over your Obsidian vault. Everything except the chat model itself
-(Claude, in Anthropic's cloud) runs locally: indexing, embeddings, and storage.
+An MCP server that gives Claude Desktop semantic search, note creation, and note
+editing (edits and deletes ask for your confirmation first) over your Obsidian vault.
+Everything except the chat model itself (Claude, in Anthropic's cloud) runs locally:
+indexing, embeddings, and storage never leave your machine.
 
-See `/Users/robin/.claude/plans/calm-toasting-sundae.md` for the full architecture and
-design rationale.
+## How it works
 
-## Prerequisites (macOS)
+- A background indexer reads every note (and any PDFs with real text in them) in your
+  vault and turns it into embeddings - number-lists that capture what a chunk of text
+  *means*, not just which words it uses - stored locally in a small vector database
+  (LanceDB). Embeddings are generated locally by Ollama; nothing about your notes is
+  sent anywhere to build the index.
+- Claude Desktop talks to this indexed vault through eight narrow, named tools:
+  `search_notes`, `read_note`, `list_notes`, `get_context`, `create_note`,
+  `get_status` (read-only, always freely allowed), plus `update_note` and
+  `move_to_trash`, which ask for your confirmation before changing or removing
+  anything that already exists. There is no tool that permanently deletes anything -
+  `move_to_trash` only moves content into Obsidian's own `.trash/` folder, recoverable
+  exactly like a normal Obsidian delete.
+- A file watcher keeps the index in sync automatically while the server runs, and a
+  full reconciliation pass catches up on any changes made while it wasn't running.
 
-1. **Homebrew** — https://brew.sh, if not already installed.
-2. **uv** (Python project/dependency manager):
-   ```sh
-   brew install uv
-   ```
-3. **Ollama** (local embedding model runtime):
-   ```sh
-   brew install ollama
-   brew services start ollama
-   ollama pull nomic-embed-text
-   ```
-4. **Claude Desktop** — installed and signed in: https://claude.ai/download
+## Prerequisites
 
-## Prerequisites (Windows)
+You'll need all of the following before setup. None of it requires prior experience
+with Python or MCP servers.
 
-1. **uv** (Python project/dependency manager) — https://docs.astral.sh/uv/getting-started/installation/:
-   ```powershell
-   winget install --id=astral-sh.uv -e
-   ```
-2. **Ollama** (local embedding model runtime) — https://ollama.com/download/windows. The
-   installer runs Ollama as a background app that starts automatically, so there's no
-   `brew services start` equivalent needed - just then pull the model:
-   ```powershell
-   ollama pull nomic-embed-text
-   ```
-3. **Claude Desktop** — installed and signed in: https://claude.ai/download
+1. **[Obsidian](https://obsidian.md)** - installed, with a vault you want Claude to
+   have access to.
+2. **[Claude Desktop](https://claude.ai/download)** - installed and signed in.
+3. **Git** - to download this project's code.
+   - macOS: `git --version` (installed already on most Macs, or it will prompt to
+     install Xcode Command Line Tools).
+   - Windows: https://git-scm.com/downloads/win, or `winget install --id Git.Git -e`.
+4. **uv** (Python project/dependency manager) - this also takes care of installing the
+   right Python version, so you don't need Python installed separately.
+   - macOS: `brew install uv` (install [Homebrew](https://brew.sh) first if you don't
+     have it).
+   - Windows: `winget install --id=astral-sh.uv -e`.
+5. **Ollama** (runs the local embedding model):
+   - macOS:
+     ```sh
+     brew install ollama
+     brew services start ollama
+     ollama pull nomic-embed-text
+     ```
+   - Windows - install from https://ollama.com/download/windows (it starts
+     automatically in the background afterward, no extra step needed), then:
+     ```powershell
+     ollama pull nomic-embed-text
+     ```
+
+## Get the code
+
+```sh
+git clone https://github.com/rob816/Obsidian-AI.git
+cd Obsidian-AI
+```
+
+(Or download and unzip it from GitHub's "Code" → "Download ZIP" button if you'd rather
+not use git directly.)
 
 ## Setup
 
 ```sh
-cd Obsidian-AI
 uv sync                 # installs Python 3.12 + all dependencies into a project-local venv
 cp .env.example .env     # then edit .env: set VAULT_PATH to your real vault path
 ```
 
 `VAULT_PATH` accepts a native path on either OS (e.g. `/Users/you/ObsidianVault` on
-macOS, `C:\Obsidian\Personal` on Windows) - each checkout has its own `.env` and its own
-`data/` folder (both gitignored), so a Mac checkout and a Windows checkout pointed at
-different vaults never share state, even if they share this same repo's history.
+macOS, `C:\Users\you\ObsidianVault` on Windows). Each checkout has its own `.env` and
+its own `data/` folder (both gitignored), so if you run this on more than one machine
+against different vaults, they never share state, even if they share this same repo's
+history.
 
 ## Running a one-shot reindex (manual, before wiring up Claude Desktop)
 
@@ -55,21 +81,30 @@ different vaults never share state, even if they share this same repo's history.
 uv run python scripts/reindex.py
 ```
 
+This does the first full pass over your vault so search works right away the first
+time Claude Desktop connects, instead of waiting on the server's own startup
+reconciliation.
+
 ## Wiring into Claude Desktop
 
-**macOS** — add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
+**macOS** — add to `~/Library/Application Support/Claude/claude_desktop_config.json`
+(merge the `mcpServers` key in if the file already has other entries):
 
 ```json
 {
   "mcpServers": {
     "obsidian-ai": {
-      "command": "/opt/homebrew/bin/uv",
-      "args": ["run", "--directory", "/Users/robin/Documents/Projects/Obsidian-AI", "obsidian-ai-server"],
+      "command": "/absolute/path/to/uv",
+      "args": ["run", "--directory", "/absolute/path/to/Obsidian-AI", "obsidian-ai-server"],
       "env": {}
     }
   }
 }
 ```
+
+Find your `uv` path with `which uv` in Terminal (typically `/opt/homebrew/bin/uv` on
+Apple Silicon, `/usr/local/bin/uv` on Intel), and use the full path to wherever you
+cloned this project for `--directory`.
 
 **Windows** — the config file's location depends on how Claude Desktop was installed:
 
@@ -92,20 +127,31 @@ exists - other entries may already be there):
 {
   "mcpServers": {
     "obsidian-ai": {
-      "command": "C:\\Users\\Robin\\.local\\bin\\uv.exe",
-      "args": ["run", "--directory", "C:\\Projects\\Obsidian-AI", "obsidian-ai-server"],
+      "command": "C:\\absolute\\path\\to\\uv.exe",
+      "args": ["run", "--directory", "C:\\absolute\\path\\to\\Obsidian-AI", "obsidian-ai-server"],
       "env": {}
     }
   }
 }
 ```
 
-Find your `uv.exe` path with `(Get-Command uv).Source` in PowerShell if it's not there.
+Find your `uv.exe` path with `(Get-Command uv).Source` in PowerShell, and use the full
+path to wherever you cloned this project for `--directory`.
 
-**Fully quit Claude Desktop before editing this file** - not just close the window,
-check the system tray / Task Manager - the running app periodically rewrites its own
-config and can silently clobber a manual edit if it's still open. Then relaunch it
-afterward.
+**Fully quit Claude Desktop before editing either config file** - not just close the
+window, check the system tray / Task Manager (Windows) or the menu bar (macOS) - the
+running app periodically rewrites its own config and can silently clobber a manual
+edit if it's still open. Then relaunch it afterward.
+
+## Verifying it worked
+
+Start a new chat in Claude Desktop and try asking something that requires looking at
+your vault, e.g. "search my notes for [something you know is in there]" or "what's
+the status of the Obsidian AI connection?" (which calls `get_status` and reports
+whether Ollama is reachable, whether the watcher is running, and how many notes are
+indexed). If Claude responds with real content from your vault, it's wired up
+correctly. The first time you ask it to change or delete something, you'll see a
+confirmation prompt before it happens - that's expected, not an error.
 
 ## Development
 
@@ -123,7 +169,7 @@ treated as indexable content, so this doesn't affect search or the watcher.
 
 ### Pre-commit hooks
 
-One-time setup (already done in this checkout, but needed again after a fresh clone):
+Run once after cloning:
 
 ```sh
 uv run pre-commit install
