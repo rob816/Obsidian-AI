@@ -11,6 +11,7 @@ dependencies = [
   "lancedb>=0.34.0,<0.35",
   "pydantic>=2,<3",
   "pydantic-settings>=2,<3",
+  "pymupdf>=1.24,<2",
 ]
 
 [dependency-groups]
@@ -49,3 +50,8 @@ warn_unused_ignores = true
 [[tool.mypy.overrides]]
 module = "lancedb.*"
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "pymupdf.*"
+ignore_missing_imports = true
+follow_imports = "skip"

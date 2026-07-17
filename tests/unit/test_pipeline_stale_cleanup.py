@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from obsidian_ai.indexing.pipeline import IndexPipeline
+from obsidian_ai.indexing.pipeline import IndexPipeline, ReindexOutcome
 from obsidian_ai.indexing.state_store import StateStore
 from obsidian_ai.services.vault_service import VaultService
 from tests.fixtures.fake_embedding_provider import FakeEmbeddingProvider
@@ -54,8 +54,8 @@ def test_unchanged_file_is_not_reindexed(tmp_path: Path):
     note.write_text("## Only Section\n\nSome content.")
 
     pipeline, store = _make_pipeline(vault, tmp_path / "state.db")
-    assert pipeline.reindex_path("note.md") is True
-    assert pipeline.reindex_path("note.md") is False  # hash unchanged -> skipped
+    assert pipeline.reindex_path("note.md") is ReindexOutcome.INDEXED
+    assert pipeline.reindex_path("note.md") is ReindexOutcome.UNCHANGED
 
 
 def test_delete_path_removes_all_chunks(tmp_path: Path):

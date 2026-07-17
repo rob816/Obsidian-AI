@@ -9,6 +9,7 @@ from obsidian_ai.indexing.state_store import StateStore
 from obsidian_ai.services.vault_service import VaultService
 from obsidian_ai.vectorstore.lancedb_store import LanceDBVectorStore
 from tests.fixtures.fake_embedding_provider import FakeEmbeddingProvider
+from tests.fixtures.pdf_helpers import make_digital_pdf, make_scanned_pdf
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "sample_vault"
 
@@ -84,6 +85,44 @@ def test_memory_subtree_notes_are_tagged_on_index(tmp_path: Path):
     assert memory_result.memory_type == "goals"
     assert ordinary_result.is_memory is False
     assert ordinary_result.memory_type is None
+
+
+def test_digital_pdf_is_indexed_and_searchable(tmp_path: Path):
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    make_digital_pdf(vault / "report.pdf", ["Quarterly numbers look good this year."])
+
+    pipeline = _make_pipeline(vault, tmp_path)
+    report = pipeline.reconcile_full_vault()
+
+    assert "report.pdf" in report.indexed
+    assert not report.errors
+
+    results = pipeline.vector_store.search([0.0] * 8, limit=100, include_conflicts=True)
+    pdf_result = next(r for r in results if r.path == "report.pdf")
+    assert pdf_result.source_type == "pdf"
+    assert "Quarterly numbers" in pdf_result.text
+
+
+def test_scanned_pdf_is_skipped_not_errored(tmp_path: Path):
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    make_scanned_pdf(vault / "scanned.pdf", num_pages=2)
+
+    pipeline = _make_pipeline(vault, tmp_path)
+    report = pipeline.reconcile_full_vault()
+
+    assert "scanned.pdf" in report.skipped
+    assert not report.errors
+    assert "scanned.pdf" not in report.indexed
+
+    results = pipeline.vector_store.search([0.0] * 8, limit=100, include_conflicts=True)
+    assert not any(r.path == "scanned.pdf" for r in results)
+
+    # a second reconcile shouldn't keep retrying the same unreadable file
+    second = pipeline.reconcile_full_vault()
+    assert "scanned.pdf" in second.unchanged
+    assert "scanned.pdf" not in second.skipped
 
 
 def test_deleting_file_from_disk_removes_it_from_index(tmp_path: Path):

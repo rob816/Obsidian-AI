@@ -11,7 +11,7 @@ import threading
 from pathlib import Path
 
 from obsidian_ai.embeddings.base import EmbeddingProvider
-from obsidian_ai.indexing.pipeline import IndexPipeline, ReconcileReport
+from obsidian_ai.indexing.pipeline import IndexPipeline, ReconcileReport, ReindexOutcome
 from obsidian_ai.indexing.watcher import VaultWatcher
 from obsidian_ai.models.chunk import SearchResult
 from obsidian_ai.vectorstore.base import VectorStore
@@ -44,7 +44,7 @@ class IndexService:
         follow-up once real usage shows whether the plain is_memory filter is too coarse."""
         return self.search(query, limit=limit)
 
-    def reindex_path(self, relative_path: str) -> bool:
+    def reindex_path(self, relative_path: str) -> ReindexOutcome:
         with self._write_lock:
             return self.pipeline.reindex_path(relative_path)
 

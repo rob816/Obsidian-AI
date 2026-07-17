@@ -1,5 +1,5 @@
-"""watchdog Observer + hand-rolled trailing debounce. Filters to *.md (PDF added in
-Milestone 6); ignores dotfiles/hidden folders and non-indexable files.
+"""watchdog Observer + hand-rolled trailing debounce. Filters to *.md/*.pdf; ignores
+dotfiles/hidden folders and non-indexable files.
 
 Debounce design: rather than trying to interpret watchdog's specific event stream
 (created/modified/deleted/moved) per path, every event just (re)schedules a timer for
@@ -22,7 +22,7 @@ from watchdog.observers import Observer
 
 logger = logging.getLogger(__name__)
 
-INDEXABLE_SUFFIXES = {".md"}
+INDEXABLE_SUFFIXES = {".md", ".pdf"}
 
 
 def is_hidden_path(relative_parts: tuple[str, ...]) -> bool:

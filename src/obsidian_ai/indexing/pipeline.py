@@ -9,24 +9,34 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from enum import Enum
 from pathlib import Path
 
 from obsidian_ai.embeddings.base import EmbeddingProvider
 from obsidian_ai.indexing import conflict_utils
 from obsidian_ai.indexing.chunker import chunk
 from obsidian_ai.indexing.hashing import sha256_file
+from obsidian_ai.indexing.pdf_extractor import ScannedPdfError
+from obsidian_ai.indexing.pdf_extractor import extract_chunks as extract_pdf_chunks
 from obsidian_ai.indexing.state_store import StateStore
-from obsidian_ai.models.chunk import VectorRecord
+from obsidian_ai.models.chunk import Chunk, VectorRecord
 from obsidian_ai.services.vault_service import VaultService
 from obsidian_ai.vectorstore.base import VectorStore
 
 logger = logging.getLogger(__name__)
 
 
+class ReindexOutcome(Enum):
+    UNCHANGED = "unchanged"
+    INDEXED = "indexed"
+    SKIPPED = "skipped"  # e.g. a scanned PDF with no extractable text
+
+
 @dataclass
 class ReconcileReport:
     indexed: list[str] = field(default_factory=list)
     unchanged: list[str] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
     deleted: list[str] = field(default_factory=list)
     errors: dict[str, str] = field(default_factory=dict)
 
@@ -53,20 +63,33 @@ class IndexPipeline:
         self.vector_store = vector_store
         self.state_store = state_store
 
-    def reindex_path(self, relative_path: str) -> bool:
-        """Returns True if the file was (re)indexed, False if unchanged."""
+    def _extract(self, relative_path: str, full_path: Path) -> tuple[list[Chunk], str]:
+        """Returns (chunks, source_type). Raises ScannedPdfError for a PDF with no
+        extractable text - the caller decides how to record that outcome."""
+        if relative_path.lower().endswith(".pdf"):
+            return extract_pdf_chunks(full_path), "pdf"
+        note = self.vault_service.read_note(relative_path)
+        return chunk(note.body), "md"
+
+    def reindex_path(self, relative_path: str) -> ReindexOutcome:
         full_path = self.vault_path / relative_path
         new_hash = sha256_file(full_path)
         if self.state_store.get_hash(relative_path) == new_hash:
-            return False
-
-        note = self.vault_service.read_note(relative_path)
-        chunks = chunk(note.body)
-        texts = [c.text for c in chunks]
-        vectors = self.embedding_provider.embed(texts) if texts else []
+            return ReindexOutcome.UNCHANGED
 
         memory_type = _memory_type_for(relative_path)
         is_conflict = conflict_utils.is_conflict_copy(relative_path)
+
+        try:
+            chunks, source_type = self._extract(relative_path, full_path)
+        except ScannedPdfError as exc:
+            logger.warning("%s", exc)
+            self.vector_store.delete_path(relative_path)
+            self.state_store.set_hash(relative_path, new_hash, datetime.now(UTC).isoformat())
+            return ReindexOutcome.SKIPPED
+
+        texts = [c.text for c in chunks]
+        vectors = self.embedding_provider.embed(texts) if texts else []
 
         records = [
             VectorRecord(
@@ -79,7 +102,7 @@ class IndexPipeline:
                 vector=vectors[i],
                 is_memory=memory_type is not None,
                 memory_type=memory_type,
-                source_type="md",
+                source_type=source_type,
                 is_conflict_copy=is_conflict,
             )
             for i, c in enumerate(chunks)
@@ -88,7 +111,7 @@ class IndexPipeline:
         self.vector_store.upsert_chunks(records)
         self.vector_store.delete_stale(relative_path, keep_below=len(chunks))
         self.state_store.set_hash(relative_path, new_hash, datetime.now(UTC).isoformat())
-        return True
+        return ReindexOutcome.INDEXED
 
     def delete_path(self, relative_path: str) -> None:
         self.vector_store.delete_path(relative_path)
@@ -96,26 +119,29 @@ class IndexPipeline:
 
     def reconcile_full_vault(self) -> ReconcileReport:
         report = ReconcileReport()
-        current_notes = self.vault_service.list_notes()
-        current_paths = {note.path for note in current_notes}
+        current_paths = [note.path for note in self.vault_service.list_notes()]
+        current_paths += self.vault_service.list_pdfs()
+        current_path_set = set(current_paths)
         known_paths = self.state_store.all_paths()
 
-        total = len(current_notes)
-        for n, note in enumerate(current_notes, start=1):
+        total = len(current_paths)
+        for n, path in enumerate(current_paths, start=1):
             try:
-                changed = self.reindex_path(note.path)
+                outcome = self.reindex_path(path)
             except Exception as exc:  # noqa: BLE001 - one bad file must not abort the run
-                logger.error("failed to index %s: %s", note.path, exc)
-                report.errors[note.path] = str(exc)
+                logger.error("failed to index %s: %s", path, exc)
+                report.errors[path] = str(exc)
                 continue
-            if changed:
-                report.indexed.append(note.path)
+            if outcome is ReindexOutcome.INDEXED:
+                report.indexed.append(path)
+            elif outcome is ReindexOutcome.SKIPPED:
+                report.skipped.append(path)
             else:
-                report.unchanged.append(note.path)
+                report.unchanged.append(path)
             if n % 25 == 0 or n == total:
-                logger.info("indexed %d/%d notes", n, total)
+                logger.info("indexed %d/%d files", n, total)
 
-        for stale_path in sorted(known_paths - current_paths):
+        for stale_path in sorted(known_paths - current_path_set):
             self.delete_path(stale_path)
             report.deleted.append(stale_path)
 

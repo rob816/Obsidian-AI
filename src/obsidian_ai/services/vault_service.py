@@ -47,14 +47,20 @@ class VaultService:
         post = frontmatter.loads(full_path.read_text(encoding="utf-8"))
         return NoteContent(path=relative_path, frontmatter=dict(post.metadata), body=post.content)
 
-    def list_notes(self) -> list[NoteMetadata]:
-        notes = []
-        for path in sorted(self.vault_path.rglob("*.md")):
-            relative_parts = path.relative_to(self.vault_path).parts
-            if any(part.startswith(".") for part in relative_parts):
+    def _list_relative_paths(self, glob_pattern: str) -> list[str]:
+        paths = []
+        for path in sorted(self.vault_path.rglob(glob_pattern)):
+            relative = path.relative_to(self.vault_path)
+            if any(part.startswith(".") for part in relative.parts):
                 continue
-            notes.append(NoteMetadata(path=path.relative_to(self.vault_path).as_posix()))
-        return notes
+            paths.append(relative.as_posix())
+        return paths
+
+    def list_notes(self) -> list[NoteMetadata]:
+        return [NoteMetadata(path=p) for p in self._list_relative_paths("*.md")]
+
+    def list_pdfs(self) -> list[str]:
+        return self._list_relative_paths("*.pdf")
 
     def create_note(
         self,
