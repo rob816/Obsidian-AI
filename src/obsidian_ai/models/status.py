@@ -18,6 +18,20 @@ class ReconciliationSummary:
 
 
 @dataclass
+class DriveSyncStatus:
+    """Best-effort Google Drive for Desktop sync state - see indexing/drive_sync_status.py.
+    `available=False` means no signal could be obtained (Drive not detected, vault not
+    under a Drive folder, or its internal schema didn't match what we expect) - never
+    treat that as "not synced," just as "unknown"."""
+
+    available: bool
+    synced_count: int = 0
+    pending_count: int = 0
+    unknown_count: int = 0
+    error: str | None = None
+
+
+@dataclass
 class SystemStatus:
     vault_path: str
     ollama_reachable: bool
@@ -28,3 +42,4 @@ class SystemStatus:
     indexed_note_count: int
     vault_file_count: int
     last_reconciliation: ReconciliationSummary | None
+    drive_sync: DriveSyncStatus

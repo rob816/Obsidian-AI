@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     vector_store_backend: str = "lancedb"
     embedding_backend: str = "ollama"
 
+    # Best-effort Google Drive for Desktop sync status in get_status (see
+    # indexing/drive_sync_status.py). Reads Drive's undocumented local database, so
+    # this exists as a kill switch in case a future Drive update makes it misbehave.
+    drive_sync_status_enabled: bool = True
+
 
 def get_vector_store(settings: Settings) -> VectorStore:
     if settings.vector_store_backend == "lancedb":

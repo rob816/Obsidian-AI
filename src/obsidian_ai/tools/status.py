@@ -9,7 +9,8 @@ import logging
 
 from mcp.server.fastmcp import Context
 
-from obsidian_ai.models.status import SystemStatus
+from obsidian_ai.indexing.drive_sync_status import check_drive_sync_status
+from obsidian_ai.models.status import DriveSyncStatus, SystemStatus
 from obsidian_ai.server import AppContext, mcp
 
 logger = logging.getLogger(__name__)
@@ -20,7 +21,9 @@ def get_status(ctx: Context) -> SystemStatus:
     """Report the health of the local pieces backing this server: whether the
     embedding provider (Ollama) is reachable, whether the background file watcher
     is running, how many notes/chunks are currently indexed vs. how many indexable
-    files exist in the vault, and the outcome of the last full-vault reconciliation.
+    files exist in the vault, the outcome of the last full-vault reconciliation, and
+    (best-effort) how many of those files Google Drive for Desktop has confirmed
+    synced to the cloud, if the vault lives in a Drive-mirrored folder.
 
     Always safe to call - read-only, no vault writes.
     """
@@ -37,7 +40,16 @@ def get_status(ctx: Context) -> SystemStatus:
             ollama_reachable = False
             ollama_error = str(exc)
 
-    vault_file_count = len(app.vault_service.list_notes()) + len(app.vault_service.list_pdfs())
+    relative_paths = [
+        n.path for n in app.vault_service.list_notes()
+    ] + app.vault_service.list_pdfs()
+
+    if app.settings.drive_sync_status_enabled:
+        drive_sync = check_drive_sync_status(app.settings.vault_path, relative_paths)
+    else:
+        drive_sync = DriveSyncStatus(
+            available=False, error="disabled via DRIVE_SYNC_STATUS_ENABLED"
+        )
 
     status = SystemStatus(
         vault_path=str(app.settings.vault_path),
@@ -47,8 +59,9 @@ def get_status(ctx: Context) -> SystemStatus:
         watcher_running=index_service.watcher_running,
         indexed_chunk_count=index_service.vector_store.count_chunks(),
         indexed_note_count=index_service.vector_store.count_notes(),
-        vault_file_count=vault_file_count,
+        vault_file_count=len(relative_paths),
         last_reconciliation=index_service.last_reconciliation,
+        drive_sync=drive_sync,
     )
     logger.info(
         "get_status ollama_reachable=%s watcher_running=%s indexed_notes=%d/%d",
