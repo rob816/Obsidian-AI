@@ -83,14 +83,17 @@ class VaultWatcher:
             timer.start()
 
     def _fire(self, full_path: Path, relative_posix: str) -> None:
+        # Deliberately no INFO log here - this fires for both genuine external edits
+        # and the watcher's own redundant detection of a write a tool already made
+        # (see IndexService's self-write suppression). Logging meaningfully only
+        # where that distinction is known avoids printing a "detected" line for
+        # every write regardless of whether anything actually happens as a result.
         with self._lock:
             self._timers.pop(relative_posix, None)
         try:
             if full_path.is_file():
-                logger.info("watcher: change detected for %s", relative_posix)
                 self.on_change(relative_posix)
             else:
-                logger.info("watcher: removal detected for %s", relative_posix)
                 self.on_remove(relative_posix)
         except Exception:
             logger.exception("failed to process vault change for %s", relative_posix)
