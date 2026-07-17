@@ -45,3 +45,25 @@ def test_configure_logging_without_file_only_logs_to_stream():
         assert isinstance(handlers[0], logging.StreamHandler)
     finally:
         _reset_logging()
+
+
+def test_configure_logging_overrides_handlers_set_up_earlier(tmp_path: Path):
+    """Regression test: the mcp SDK's FastMCP.__init__() calls logging.basicConfig()
+    with its own handler before our lifespan ever runs. Without force=True this
+    silently no-ops and our file handler never actually attaches - reproduced here by
+    pre-configuring root logging exactly the way FastMCP does, then confirming our
+    call still wins."""
+    _reset_logging()
+    log_file = tmp_path / "server.log"
+    try:
+        logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler()])
+        assert len(logging.getLogger().handlers) == 1
+
+        configure_logging(log_file=log_file)
+        logging.getLogger("obsidian_ai.test").info("should reach the file")
+        for handler in logging.getLogger().handlers:
+            handler.flush()
+
+        assert "should reach the file" in log_file.read_text()
+    finally:
+        _reset_logging()

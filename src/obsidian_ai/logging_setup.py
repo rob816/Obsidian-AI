@@ -4,6 +4,12 @@ the stdio JSON-RPC stream.
 A file handler matters here specifically because Claude Desktop owns this process's
 stderr - there's no guarantee the user has any easy way to see it. A log file under
 the project's own data/ directory is somewhere they can always go look.
+
+force=True matters: FastMCP's own __init__ calls logging.basicConfig() with a
+RichHandler before this ever runs (mcp = FastMCP(...) executes at server.py import
+time, ahead of our lifespan). Without force=True, our basicConfig call here is a
+silent no-op - the root logger already has handlers, so ours never actually attach
+and the log file stays empty no matter how much the server actually does.
 """
 
 from __future__ import annotations
@@ -27,7 +33,7 @@ def configure_logging(level: int = logging.INFO, log_file: Path | None = None) -
     for handler in handlers:
         handler.setFormatter(formatter)
 
-    logging.basicConfig(level=level, handlers=handlers)
+    logging.basicConfig(level=level, handlers=handlers, force=True)
     # httpx (used by the ollama/mcp clients) logs every request at INFO - too noisy for
     # normal operation, but still visible at DEBUG if someone needs to diagnose it.
     logging.getLogger("httpx").setLevel(logging.WARNING)
