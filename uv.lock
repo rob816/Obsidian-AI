@@ -481,6 +481,7 @@ name = "obsidian-ai"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "filelock" },
     { name = "lancedb" },
     { name = "mcp", extra = ["cli"] },
     { name = "ollama" },
@@ -503,6 +504,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "filelock", specifier = ">=3.30,<4" },
     { name = "lancedb", specifier = ">=0.34.0,<0.35" },
     { name = "mcp", extras = ["cli"], specifier = ">=1.27,<2" },
     { name = "ollama", specifier = ">=0.6.2,<0.7" },

@@ -8,32 +8,31 @@ at once. Verified experimentally: two concurrent processes each doing their own
 merge_insert can both decide "this row doesn't exist yet, insert it" at nearly the
 same moment, producing duplicate rows for the same note.
 
-This wraps flock(2) around the same critical sections the in-process write lock
-already protects. macOS/POSIX only - fine for this project's stated scope.
-
-Note on flock semantics: a lock is associated with an *open file description*, not a
-process or thread. Re-opening the lock file fresh on every acquisition (rather than
-keeping one fd open for the object's lifetime) is required for this to actually
-serialize concurrent callers within the same process too, not just across processes.
+Wraps filelock.FileLock around the same critical sections the in-process write lock
+already protects - flock(2) on macOS/Linux, LockFileEx on Windows - so this works
+cross-platform instead of assuming POSIX. Default timeout=-1 means acquire() blocks
+until every other holder releases, same as this project's prior raw-fcntl behavior.
 """
 
 from __future__ import annotations
 
-import fcntl
 from pathlib import Path
 from types import TracebackType
-from typing import TextIO
+
+from filelock import FileLock
 
 
 class CrossProcessLock:
     def __init__(self, lock_path: Path) -> None:
         self._lock_path = lock_path
-        self._file: TextIO | None = None
+        # preserve_lock_file: WindowsFileLock unlinks the lock file on release by
+        # default (UnixFileLock never has) - keep both platforms consistent so the
+        # lock file, once created, just stays put.
+        self._lock = FileLock(str(lock_path), preserve_lock_file=True)
 
     def __enter__(self) -> CrossProcessLock:
         self._lock_path.parent.mkdir(parents=True, exist_ok=True)
-        self._file = open(self._lock_path, "w")  # noqa: SIM115 - closed explicitly in __exit__
-        fcntl.flock(self._file, fcntl.LOCK_EX)  # blocks until every other holder releases
+        self._lock.acquire()
         return self
 
     def __exit__(
@@ -42,7 +41,4 @@ class CrossProcessLock:
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> None:
-        if self._file is not None:
-            fcntl.flock(self._file, fcntl.LOCK_UN)
-            self._file.close()
-            self._file = None
+        self._lock.release()
