@@ -198,6 +198,50 @@ as long as it keeps real local files on disk rather than on-demand cloud placeho
 independent of whether Obsidian itself is open - ruling out Obsidian plugins, whose
 code only runs while Obsidian is.
 
+### Syncing vaults via Google Drive for Desktop
+
+This is the setup actually used to sync vaults across machines for this project - a
+concrete instance of the requirement above.
+
+1. Install [Google Drive for Desktop](https://www.google.com/drive/download/) on
+   every machine, and set it to **Mirror files**, not **Stream files** (gear icon →
+   Settings → Preferences → check the folder mode). Mirror keeps real local files on
+   disk at all times; Stream serves on-demand cloud placeholders, which breaks direct
+   filesystem access.
+2. **Verify the real local mirror root before moving anything into it - don't trust a
+   drive letter or a typical-looking path.** A stale Drive install can leave a
+   drive letter mounted (Windows) or a plausible-looking folder that isn't actually
+   the live Mirror-mode root. Confirm by checking a candidate folder actually holds
+   real synced content, not a placeholder:
+   - Windows: `fsutil reparsepoint query "<path>"` should say *"is not a reparse
+     point"* for real Mirror content (a Stream placeholder or stale mount often is
+     one), and the folder should show real files with real sizes, not zero-byte
+     entries.
+   - macOS: typically
+     `~/Library/CloudStorage/GoogleDrive-<your email>/My Drive/`, but confirm by
+     reading a known file's real content, not just that the path exists.
+3. Inside the verified root, create `Obsidian Vaults/<VaultName>/`. Fully quit
+   Obsidian and Claude Desktop, then move (not copy) the vault's real folder there.
+   Re-point Obsidian at the new location, and point that checkout's `VAULT_PATH` at
+   it too.
+4. That's it for sync itself - Drive picks up every change automatically, in the
+   background, whether or not Obsidian is open. To add the same vault on another
+   machine, wait for `Obsidian Vaults/<VaultName>/` to sync down there, then open it
+   in Obsidian and set up a checkout pointing `VAULT_PATH` at that machine's copy of
+   the same folder.
+5. `get_status` reports best-effort sync confirmation per vault (`drive_sync:
+   {synced_count, pending_count, ...}`) by reading Drive's own local sync-state
+   database - useful for confirming a change actually reached the cloud before
+   switching devices. This is unofficial (Drive exposes no real API for it) and can
+   go stale after a Drive update; set `DRIVE_SYNC_STATUS_ENABLED=false` in `.env` if
+   it ever misbehaves.
+6. Known gotcha: this project's conflict-copy detection only recognizes
+   Nextcloud-style `"(conflicted copy"` filenames, not Google Drive's own naming - if
+   the same file gets edited on two devices before they sync with each other, the
+   resulting duplicate won't be specially flagged, just indexed as an ordinary note.
+   Only matters if you actually hit that race; letting each device sync before
+   editing on another avoids it entirely.
+
 ## Development
 
 ```sh
