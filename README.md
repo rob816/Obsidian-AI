@@ -153,6 +153,51 @@ indexed). If Claude responds with real content from your vault, it's wired up
 correctly. The first time you ask it to change or delete something, you'll see a
 confirmation prompt before it happens - that's expected, not an error.
 
+## Running multiple vaults
+
+Each server instance only handles one vault - `VAULT_PATH` in `.env` takes a single
+path. So a second (or third, ...) vault means a second full checkout, not a second
+config inside one:
+
+```sh
+git clone https://github.com/rob816/Obsidian-AI.git Obsidian-AI-<Name>
+cd Obsidian-AI-<Name>
+uv sync
+cp .env.example .env     # set VAULT_PATH to this vault's path
+uv run python scripts/reindex.py
+```
+
+(Clone directly with the name you want, rather than cloning then renaming - renaming
+a checkout in place can fail with a permissions/"in use" error if an IDE has any file
+in it open or indexed, even with no Obsidian-AI process running.)
+
+Then add another entry to `claude_desktop_config.json`'s `mcpServers` (same file, same
+"fully quit Claude Desktop first" rule as above) under its own name:
+
+```json
+{
+  "mcpServers": {
+    "obsidian-ai-personal": { "...": "first vault's checkout" },
+    "obsidian-ai-work": { "...": "second vault's checkout" }
+  }
+}
+```
+
+Claude Desktop connects to every configured server at once, so a single chat can
+address multiple vaults by name ("do X in the work vault, then Y in the personal
+vault") - name each entry after its vault so both you and Claude can tell them apart.
+Ollama is shared automatically; it's one background service, not tied to any
+particular vault or checkout.
+
+**Using this across more than one machine:** each checkout's `.env`/`data/` stay
+gitignored and local to that machine (see "Setup" above) - `git pull` only ever moves
+code changes, never vault paths or index state. Getting a vault's *content* onto a
+second machine is a separate concern from this project entirely; any sync tool works
+as long as it keeps real local files on disk rather than on-demand cloud placeholders
+(`VaultService` needs direct filesystem access) and keeps running in the background
+independent of whether Obsidian itself is open - ruling out Obsidian plugins, whose
+code only runs while Obsidian is.
+
 ## Development
 
 ```sh
