@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import logging
+
 from mcp.server.fastmcp import Context
 
 from obsidian_ai.models.chunk import SearchResult
 from obsidian_ai.server import AppContext, mcp
+
+logger = logging.getLogger(__name__)
 
 
 @mcp.tool()
@@ -16,4 +20,6 @@ def get_context(query: str, ctx: Context, limit: int = 10) -> list[SearchResult]
     explicitly asked to search.
     """
     app: AppContext = ctx.request_context.lifespan_context
-    return app.index_service.get_context(query, limit=limit)
+    results = app.index_service.get_context(query, limit=limit)
+    logger.info("get_context query=%r limit=%d -> %d results", query, limit, len(results))
+    return results

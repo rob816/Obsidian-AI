@@ -37,3 +37,7 @@ def configure_logging(level: int = logging.INFO, log_file: Path | None = None) -
     # httpx (used by the ollama/mcp clients) logs every request at INFO - too noisy for
     # normal operation, but still visible at DEBUG if someone needs to diagnose it.
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    # The SDK's own "Processing request of type CallToolRequest" line doesn't say
+    # which tool or with what arguments - our own tools/*.py log that instead, with
+    # actual content. Quieted here so it doesn't drown out the useful lines.
+    logging.getLogger("mcp.server.lowlevel.server").setLevel(logging.WARNING)

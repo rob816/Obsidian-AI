@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from mcp.server.fastmcp import Context
 
 from obsidian_ai.models.note import NoteContent
 from obsidian_ai.server import AppContext, mcp
+
+logger = logging.getLogger(__name__)
 
 
 @mcp.tool()
@@ -44,4 +47,11 @@ def create_note(
         relative_path = path
 
     app.index_service.reindex_path(relative_path)
+    logger.info(
+        "create_note path=%r memory_type=%r -> %r (%d chars)",
+        path,
+        memory_type,
+        relative_path,
+        len(body),
+    )
     return app.vault_service.read_note(relative_path)

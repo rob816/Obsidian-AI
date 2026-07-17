@@ -87,8 +87,10 @@ class VaultWatcher:
             self._timers.pop(relative_posix, None)
         try:
             if full_path.is_file():
+                logger.info("watcher: change detected for %s", relative_posix)
                 self.on_change(relative_posix)
             else:
+                logger.info("watcher: removal detected for %s", relative_posix)
                 self.on_remove(relative_posix)
         except Exception:
             logger.exception("failed to process vault change for %s", relative_posix)

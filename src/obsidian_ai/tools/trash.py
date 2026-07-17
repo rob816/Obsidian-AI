@@ -5,9 +5,13 @@ There is still no true delete tool: nothing this server does is ever destructive
 
 from __future__ import annotations
 
+import logging
+
 from mcp.server.fastmcp import Context
 
 from obsidian_ai.server import AppContext, mcp
+
+logger = logging.getLogger(__name__)
 
 
 @mcp.tool()
@@ -29,4 +33,10 @@ def move_to_trash(path: str, ctx: Context) -> str:
     new_path = app.vault_service.move_to_trash(path)
     for affected in affected_paths:
         app.index_service.delete_path(affected)
+    logger.info(
+        "move_to_trash path=%r -> %r (%d indexed entries cleared)",
+        path,
+        new_path,
+        len(affected_paths),
+    )
     return new_path
