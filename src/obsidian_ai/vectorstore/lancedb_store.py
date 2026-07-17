@@ -83,6 +83,8 @@ class LanceDBVectorStore:
                 links=row["links"],
                 source_type=row["source_type"],
                 is_conflict_copy=row["is_conflict_copy"],
+                is_memory=row["is_memory"],
+                memory_type=row["memory_type"],
                 score=row["_distance"],
             )
             for row in rows

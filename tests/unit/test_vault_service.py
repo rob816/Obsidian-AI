@@ -3,6 +3,8 @@ from pathlib import Path
 import pytest
 
 from obsidian_ai.services.vault_service import (
+    InvalidNotePathError,
+    NoteAlreadyExistsError,
     NoteNotFoundError,
     PathTraversalError,
     VaultService,
@@ -57,3 +59,60 @@ def test_path_traversal_is_blocked(tmp_path: Path):
     service = VaultService(vault)
     with pytest.raises(PathTraversalError):
         service.read_note("../outside.md")
+
+
+def test_create_note_writes_frontmatter_and_body(tmp_path: Path):
+    service = VaultService(tmp_path)
+    service.create_note("new.md", body="Hello there.", frontmatter_data={"title": "New"})
+
+    note = service.read_note("new.md")
+    assert note.frontmatter["title"] == "New"
+    assert note.body == "Hello there."
+
+
+def test_create_note_creates_missing_parent_directories(tmp_path: Path):
+    service = VaultService(tmp_path)
+    service.create_note("Projects/Nested/new.md", body="content")
+    assert service.read_note("Projects/Nested/new.md").body == "content"
+
+
+def test_create_note_refuses_to_overwrite_existing(tmp_path: Path):
+    service = VaultService(tmp_path)
+    service.create_note("existing.md", body="original")
+    with pytest.raises(NoteAlreadyExistsError):
+        service.create_note("existing.md", body="overwrite attempt")
+
+
+def test_create_note_rejects_non_markdown_paths(tmp_path: Path):
+    service = VaultService(tmp_path)
+    with pytest.raises(InvalidNotePathError):
+        service.create_note("not-markdown.txt", body="x")
+
+
+def test_update_note_preserves_untouched_frontmatter_keys(tmp_path: Path):
+    service = VaultService(tmp_path)
+    service.create_note(
+        "note.md", body="original body", frontmatter_data={"title": "Title", "tags": ["a"]}
+    )
+
+    updated = service.update_note("note.md", frontmatter_updates={"tags": ["a", "b"]})
+
+    assert updated.frontmatter["title"] == "Title"
+    assert updated.frontmatter["tags"] == ["a", "b"]
+    assert updated.body == "original body"
+
+
+def test_update_note_can_replace_body(tmp_path: Path):
+    service = VaultService(tmp_path)
+    service.create_note("note.md", body="old body", frontmatter_data={"title": "T"})
+
+    updated = service.update_note("note.md", body="new body")
+
+    assert updated.body == "new body"
+    assert updated.frontmatter["title"] == "T"
+
+
+def test_update_missing_note_raises(tmp_path: Path):
+    service = VaultService(tmp_path)
+    with pytest.raises(NoteNotFoundError):
+        service.update_note("does-not-exist.md", body="x")

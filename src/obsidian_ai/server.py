@@ -15,6 +15,7 @@ from obsidian_ai.indexing.pipeline import IndexPipeline
 from obsidian_ai.indexing.state_store import StateStore
 from obsidian_ai.logging_setup import configure_logging
 from obsidian_ai.services.index_service import IndexService
+from obsidian_ai.services.memory_service import MemoryService
 from obsidian_ai.services.vault_service import VaultService
 
 
@@ -23,6 +24,7 @@ class AppContext:
     settings: Settings
     vault_service: VaultService
     index_service: IndexService
+    memory_service: MemoryService
 
 
 def build_app_context(settings: Settings) -> AppContext:
@@ -37,7 +39,13 @@ def build_app_context(settings: Settings) -> AppContext:
         state_store=StateStore(settings.state_db_path),
     )
     index_service = IndexService(vector_store, embedding_provider, pipeline)
-    return AppContext(settings=settings, vault_service=vault_service, index_service=index_service)
+    memory_service = MemoryService(vault_service)
+    return AppContext(
+        settings=settings,
+        vault_service=vault_service,
+        index_service=index_service,
+        memory_service=memory_service,
+    )
 
 
 logger = logging.getLogger(__name__)
@@ -71,7 +79,7 @@ async def app_lifespan(server: FastMCP) -> AsyncIterator[AppContext]:
 mcp = FastMCP("obsidian-ai", lifespan=app_lifespan)
 
 # Importing these registers their @mcp.tool()-decorated functions on import.
-from obsidian_ai.tools import context, list_notes, read, search  # noqa: E402,F401
+from obsidian_ai.tools import context, create, list_notes, read, search, update  # noqa: E402,F401
 
 
 def main() -> None:

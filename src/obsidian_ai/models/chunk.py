@@ -46,4 +46,6 @@ class SearchResult:
     links: list[str]
     source_type: str
     is_conflict_copy: bool
+    is_memory: bool
+    memory_type: str | None
     score: float

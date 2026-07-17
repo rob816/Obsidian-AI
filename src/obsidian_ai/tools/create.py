@@ -1,1 +1,40 @@
 """create_note MCP tool — thin wrapper delegating to VaultService/MemoryService."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from mcp.server.fastmcp import Context
+
+from obsidian_ai.models.note import NoteContent
+from obsidian_ai.server import AppContext, mcp
+
+
+@mcp.tool()
+def create_note(
+    path: str,
+    ctx: Context,
+    body: str = "",
+    frontmatter: dict[str, Any] | None = None,
+    memory_type: str | None = None,
+) -> NoteContent:
+    """Create a new markdown note.
+
+    For an ordinary note, `path` is the vault-relative path to create (must end in
+    .md). To store a durable fact for long-term memory instead of an ordinary note,
+    pass `memory_type` (one of: projects, preferences, decisions, goals, ideas) and
+    use `path` as the note's title - it will be created under
+    _memory/{memory_type}/ with an auto-generated filename, tagged so it can be
+    retrieved/prioritized separately from ordinary notes via search.
+    """
+    app: AppContext = ctx.request_context.lifespan_context
+    if memory_type is not None:
+        relative_path = app.memory_service.remember(
+            memory_type, title=path, body=body, frontmatter_data=frontmatter
+        )
+    else:
+        app.vault_service.create_note(path, body=body, frontmatter_data=frontmatter)
+        relative_path = path
+
+    app.index_service.reindex_path(relative_path)
+    return app.vault_service.read_note(relative_path)

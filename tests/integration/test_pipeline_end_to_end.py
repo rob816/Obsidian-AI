@@ -65,6 +65,27 @@ def test_shrinking_file_end_to_end(tmp_path: Path):
     assert remaining == [0, 1, 2]
 
 
+def test_memory_subtree_notes_are_tagged_on_index(tmp_path: Path):
+    vault = tmp_path / "vault"
+    vault.mkdir(parents=True)
+    memory_dir = vault / "_memory" / "goals"
+    memory_dir.mkdir(parents=True)
+    (memory_dir / "learn-rust.md").write_text("# Learn Rust\n\nWork through the book.")
+    (vault / "ordinary.md").write_text("# Ordinary\n\nJust a regular note.")
+
+    pipeline = _make_pipeline(vault, tmp_path)
+    pipeline.reconcile_full_vault()
+
+    results = pipeline.vector_store.search([0.0] * 8, limit=100, include_conflicts=True)
+    memory_result = next(r for r in results if r.path == "_memory/goals/learn-rust.md")
+    ordinary_result = next(r for r in results if r.path == "ordinary.md")
+
+    assert memory_result.is_memory is True
+    assert memory_result.memory_type == "goals"
+    assert ordinary_result.is_memory is False
+    assert ordinary_result.memory_type is None
+
+
 def test_deleting_file_from_disk_removes_it_from_index(tmp_path: Path):
     vault = tmp_path / "vault"
     vault.mkdir()

@@ -52,6 +52,8 @@ class FakeVectorStore:
                 links=r.links,
                 source_type=r.source_type,
                 is_conflict_copy=r.is_conflict_copy,
+                is_memory=r.is_memory,
+                memory_type=r.memory_type,
                 score=distance(r),
             )
             for r in candidates[:limit]
