@@ -89,3 +89,12 @@ class LanceDBVectorStore:
             )
             for row in rows
         ]
+
+    def count_chunks(self) -> int:
+        return self._table.count_rows()
+
+    def count_notes(self) -> int:
+        # No cheap distinct-count in the LanceDB query builder - pulling the path
+        # column is fine at this project's scale (a single vault's worth of notes).
+        paths = self._table.to_arrow().column("path").to_pylist()
+        return len(set(paths))

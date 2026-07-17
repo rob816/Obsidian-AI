@@ -29,6 +29,7 @@ async def test_tools_are_registered_and_callable():
             "create_note",
             "update_note",
             "move_to_trash",
+            "get_status",
         }
 
         result = await session.call_tool("list_notes", {})

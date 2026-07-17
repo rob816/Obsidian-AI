@@ -56,3 +56,9 @@ class FakeVectorStore:
             )
             for r in candidates[:limit]
         ]
+
+    def count_chunks(self) -> int:
+        return len(self.records)
+
+    def count_notes(self) -> int:
+        return len({r.path for r in self.records.values()})

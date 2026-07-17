@@ -5,7 +5,7 @@ tool already made and would otherwise redundantly reindex/log it a second time.
 from pathlib import Path
 
 import obsidian_ai.services.index_service as index_service_module
-from obsidian_ai.indexing.pipeline import ReindexOutcome
+from obsidian_ai.indexing.pipeline import ReconcileReport, ReindexOutcome
 from obsidian_ai.services.index_service import IndexService
 from tests.fixtures.fake_embedding_provider import FakeEmbeddingProvider
 from tests.fixtures.fake_vector_store import FakeVectorStore
@@ -15,6 +15,7 @@ class _CountingPipeline:
     def __init__(self) -> None:
         self.reindex_calls: list[str] = []
         self.delete_calls: list[str] = []
+        self.reconcile_calls = 0
 
     def reindex_path(self, relative_path: str) -> ReindexOutcome:
         self.reindex_calls.append(relative_path)
@@ -22,6 +23,10 @@ class _CountingPipeline:
 
     def delete_path(self, relative_path: str) -> None:
         self.delete_calls.append(relative_path)
+
+    def reconcile_full_vault(self) -> ReconcileReport:
+        self.reconcile_calls += 1
+        return ReconcileReport(indexed=["a.md"], unchanged=["b.md", "c.md"])
 
 
 def _make_service(tmp_path: Path) -> tuple[IndexService, _CountingPipeline]:
@@ -131,3 +136,43 @@ def test_perform_delete_does_not_deadlock_on_repeated_calls(tmp_path: Path):
         service.perform_delete(lambda i=i: (f".trash/note-{i}.md", [f"note-{i}.md"]))
 
     assert pipeline.delete_calls == ["note-0.md", "note-1.md", "note-2.md"]
+
+
+def test_watcher_running_reflects_start_stop(tmp_path: Path):
+    service, _ = _make_service(tmp_path)
+    assert service.watcher_running is False
+
+    service.start_watcher(tmp_path, debounce_seconds=0.01)
+    assert service.watcher_running is True
+
+    service.stop_watcher()
+    assert service.watcher_running is False
+
+
+def test_last_reconciliation_is_none_before_first_run(tmp_path: Path):
+    service, _ = _make_service(tmp_path)
+    assert service.last_reconciliation is None
+
+
+def test_reconcile_full_vault_records_a_summary(tmp_path: Path):
+    service, pipeline = _make_service(tmp_path)
+
+    service.reconcile_full_vault()
+
+    assert pipeline.reconcile_calls == 1
+    summary = service.last_reconciliation
+    assert summary is not None
+    assert (
+        summary.indexed,
+        summary.unchanged,
+        summary.skipped,
+        summary.deleted,
+        summary.errors,
+    ) == (
+        1,
+        2,
+        0,
+        0,
+        0,
+    )
+    assert summary.completed_at  # non-empty ISO timestamp

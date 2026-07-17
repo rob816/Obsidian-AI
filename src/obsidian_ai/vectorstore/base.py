@@ -32,3 +32,11 @@ class VectorStore(Protocol):
     ) -> list[SearchResult]:
         """Vector similarity search. Excludes conflict-copy chunks by default."""
         ...
+
+    def count_chunks(self) -> int:
+        """Total number of indexed chunks (rows) across the whole vault."""
+        ...
+
+    def count_notes(self) -> int:
+        """Number of distinct source files with at least one indexed chunk."""
+        ...

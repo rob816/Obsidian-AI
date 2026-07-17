@@ -70,6 +70,23 @@ def test_apostrophe_in_path_is_escaped_on_delete(tmp_path: Path):
     assert store.search([0.1, 0.2, 0.3, 0.4], limit=10) == []
 
 
+def test_count_chunks_and_count_notes(tmp_path: Path):
+    store = LanceDBVectorStore(tmp_path / "db", dimension=4)
+    assert store.count_chunks() == 0
+    assert store.count_notes() == 0
+
+    store.upsert_chunks(
+        [
+            _record("a.md", 0, "chunk 0"),
+            _record("a.md", 1, "chunk 1"),
+            _record("b.md", 0, "chunk 0"),
+        ]
+    )
+
+    assert store.count_chunks() == 3
+    assert store.count_notes() == 2
+
+
 def test_reopening_existing_table_preserves_data(tmp_path: Path):
     db_path = tmp_path / "db"
     store1 = LanceDBVectorStore(db_path, dimension=4)

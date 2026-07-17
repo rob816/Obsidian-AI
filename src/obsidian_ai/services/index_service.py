@@ -15,6 +15,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypeVar
 
@@ -23,6 +24,7 @@ from obsidian_ai.indexing.cross_process_lock import CrossProcessLock
 from obsidian_ai.indexing.pipeline import IndexPipeline, ReconcileReport, ReindexOutcome
 from obsidian_ai.indexing.watcher import VaultWatcher
 from obsidian_ai.models.chunk import SearchResult
+from obsidian_ai.models.status import ReconciliationSummary
 from obsidian_ai.vectorstore.base import VectorStore
 
 T = TypeVar("T")
@@ -59,6 +61,15 @@ class IndexService:
         self._watcher: VaultWatcher | None = None
         self._recently_written: dict[str, float] = {}
         self._recently_written_lock = threading.Lock()
+        self._last_reconciliation: ReconciliationSummary | None = None
+
+    @property
+    def watcher_running(self) -> bool:
+        return self._watcher is not None
+
+    @property
+    def last_reconciliation(self) -> ReconciliationSummary | None:
+        return self._last_reconciliation
 
     def search(
         self,
@@ -87,7 +98,16 @@ class IndexService:
 
     def reconcile_full_vault(self) -> ReconcileReport:
         with self._write_lock, self._cross_process_lock:
-            return self.pipeline.reconcile_full_vault()
+            report = self.pipeline.reconcile_full_vault()
+        self._last_reconciliation = ReconciliationSummary(
+            completed_at=datetime.now(UTC).isoformat(),
+            indexed=len(report.indexed),
+            unchanged=len(report.unchanged),
+            skipped=len(report.skipped),
+            deleted=len(report.deleted),
+            errors=len(report.errors),
+        )
+        return report
 
     def perform_write(self, write_fn: Callable[[], tuple[str, T]]) -> tuple[str, T]:
         """For tools that write to the vault directly (create_note/update_note): runs

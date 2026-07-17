@@ -97,6 +97,7 @@ from obsidian_ai.tools import (  # noqa: E402,F401
     list_notes,
     read,
     search,
+    status,
     trash,
     update,
 )
