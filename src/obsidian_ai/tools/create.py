@@ -21,11 +21,18 @@ def create_note(
     """Create a new markdown note.
 
     For an ordinary note, `path` is the vault-relative path to create (must end in
-    .md). To store a durable fact for long-term memory instead of an ordinary note,
-    pass `memory_type` (one of: projects, preferences, decisions, goals, ideas) and
-    use `path` as the note's title - it will be created under
-    _memory/{memory_type}/ with an auto-generated filename, tagged so it can be
-    retrieved/prioritized separately from ordinary notes via search.
+    .md), including whichever folder it belongs in - any missing folders are
+    created automatically. Before deciding where to put a new note, prefer calling
+    list_notes() to see the vault's existing folder structure and place the note
+    alongside similar existing notes when a clear match exists; if it's genuinely
+    unclear which folder fits (or none of the existing folders seem right), ask the
+    user rather than guessing.
+
+    To store a durable fact for long-term memory instead of an ordinary note, pass
+    `memory_type` (one of: projects, preferences, decisions, goals, ideas) and use
+    `path` as the note's title - it will be created under _memory/{memory_type}/
+    with an auto-generated filename, tagged so it can be retrieved/prioritized
+    separately from ordinary notes via search.
     """
     app: AppContext = ctx.request_context.lifespan_context
     if memory_type is not None:
