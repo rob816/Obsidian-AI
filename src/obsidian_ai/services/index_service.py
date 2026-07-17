@@ -1,16 +1,18 @@
 """Owns VectorStore + EmbeddingProvider + IndexPipeline; exposes search/get_context; serializes writes.
 
-All mutating access to the vector store / state store (from tool calls AND, from
-Milestone 4 onward, the watcher thread) goes through the single lock here - reads
-(search/get_context) don't wait on it.
+All mutating access to the vector store / state store (from tool calls AND, from the
+watcher thread) goes through the single lock here - reads (search/get_context) don't
+wait on it.
 """
 
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 
 from obsidian_ai.embeddings.base import EmbeddingProvider
 from obsidian_ai.indexing.pipeline import IndexPipeline, ReconcileReport
+from obsidian_ai.indexing.watcher import VaultWatcher
 from obsidian_ai.models.chunk import SearchResult
 from obsidian_ai.vectorstore.base import VectorStore
 
@@ -26,6 +28,7 @@ class IndexService:
         self.embedding_provider = embedding_provider
         self.pipeline = pipeline
         self._write_lock = threading.Lock()
+        self._watcher: VaultWatcher | None = None
 
     def search(
         self,
@@ -52,3 +55,19 @@ class IndexService:
     def reconcile_full_vault(self) -> ReconcileReport:
         with self._write_lock:
             return self.pipeline.reconcile_full_vault()
+
+    def start_watcher(self, vault_path: Path, debounce_seconds: float) -> None:
+        if self._watcher is not None:
+            return
+        self._watcher = VaultWatcher(
+            vault_path=vault_path,
+            on_change=self.reindex_path,
+            on_remove=self.delete_path,
+            debounce_seconds=debounce_seconds,
+        )
+        self._watcher.start()
+
+    def stop_watcher(self) -> None:
+        if self._watcher is not None:
+            self._watcher.stop()
+            self._watcher = None

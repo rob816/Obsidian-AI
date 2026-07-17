@@ -1,12 +1,9 @@
-"""FastMCP instance, AppContext, and lifespan.
-
-Milestone 3 scope: wires up read-only tools against whatever index already exists on
-disk (built via scripts/reindex.py). Startup reconciliation and the live watcher are
-added in Milestone 4 - this lifespan intentionally does neither yet.
-"""
+"""FastMCP instance, AppContext, and lifespan (startup reconciliation, watcher start/stop)."""
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -43,11 +40,32 @@ def build_app_context(settings: Settings) -> AppContext:
     return AppContext(settings=settings, vault_service=vault_service, index_service=index_service)
 
 
+logger = logging.getLogger(__name__)
+
+
 @asynccontextmanager
 async def app_lifespan(server: FastMCP) -> AsyncIterator[AppContext]:
     configure_logging()
     settings = Settings()  # type: ignore[call-arg] # pydantic-settings populates required fields from .env
-    yield build_app_context(settings)
+    ctx = build_app_context(settings)
+
+    logger.info("running startup reconciliation...")
+    # Run in a thread so a slow first index doesn't block the event loop entirely -
+    # the watcher/live tool calls that follow are still gated on this finishing first.
+    report = await asyncio.to_thread(ctx.index_service.reconcile_full_vault)
+    logger.info(
+        "startup reconciliation done: indexed=%d unchanged=%d deleted=%d errors=%d",
+        len(report.indexed),
+        len(report.unchanged),
+        len(report.deleted),
+        len(report.errors),
+    )
+
+    ctx.index_service.start_watcher(settings.vault_path, settings.watch_debounce_ms / 1000)
+    try:
+        yield ctx
+    finally:
+        ctx.index_service.stop_watcher()
 
 
 mcp = FastMCP("obsidian-ai", lifespan=app_lifespan)
