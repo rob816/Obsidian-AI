@@ -1,0 +1,19 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.22
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        # Runs through the project's own uv-managed environment rather than
+        # pre-commit's isolated venv (mirrors-mypy) - avoids having to duplicate
+        # every runtime dependency into additional_dependencies and keep it in
+        # sync with pyproject.toml by hand.
+        entry: uv run mypy src
+        language: system
+        pass_filenames: false
+        types: [python]

@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     vault_path: Path
     lancedb_path: Path = Path("./data/vault-index")
     state_db_path: Path = Path("./data/index_state.db")
+    log_file_path: Path = Path("./data/server.log")
 
     ollama_host: str = "http://localhost:11434"
     embedding_model: str = "nomic-embed-text"

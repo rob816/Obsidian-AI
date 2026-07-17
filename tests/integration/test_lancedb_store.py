@@ -38,9 +38,7 @@ def test_conflict_copies_excluded_by_default(tmp_path: Path):
     store.upsert_chunks(
         [
             _record("a.md", 0, "normal note"),
-            _record(
-                "a (conflicted copy).md", 0, "conflicted note", is_conflict_copy=True
-            ),
+            _record("a (conflicted copy).md", 0, "conflicted note", is_conflict_copy=True),
         ]
     )
 

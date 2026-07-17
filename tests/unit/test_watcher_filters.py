@@ -17,3 +17,6 @@ def test_is_indexable_matches_markdown_and_pdf():
     assert is_indexable(Path("document.PDF")) is True
     assert is_indexable(Path("image.png")) is False
     assert is_indexable(Path("note.md.bak")) is False
+    # Log files are safe to point inside the vault (e.g. a _logs/ folder) precisely
+    # because .log is never in this allowlist - this test locks in that invariant.
+    assert is_indexable(Path("server.log")) is False

@@ -52,7 +52,9 @@ def chunk(
         nonlocal buffer_lines, buffer_words
         text = "\n".join(buffer_lines).strip("\n")
         if text.strip():
-            chunks.append(Chunk(text=text, heading_trail=heading_trail(), links=extract_links(text)))
+            chunks.append(
+                Chunk(text=text, heading_trail=heading_trail(), links=extract_links(text))
+            )
         if carry_overlap and buffer_lines:
             words = text.split()
             tail = words[-overlap_words:] if len(words) > overlap_words else words

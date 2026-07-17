@@ -26,7 +26,5 @@ def test_remember_rejects_unknown_memory_type(tmp_path: Path):
 
 def test_remember_slugifies_titles_with_punctuation(tmp_path: Path):
     memory_service = MemoryService(VaultService(tmp_path))
-    relative_path = memory_service.remember(
-        "decisions", title="Use Postgres, not MySQL!", body=""
-    )
+    relative_path = memory_service.remember("decisions", title="Use Postgres, not MySQL!", body="")
     assert relative_path == "_memory/decisions/use-postgres-not-mysql.md"

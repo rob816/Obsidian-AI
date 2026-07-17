@@ -29,6 +29,19 @@ def test_list_notes_excludes_hidden_folders():
     assert not any(".trash" in p for p in paths)
 
 
+def test_list_notes_and_list_pdfs_ignore_log_files(tmp_path: Path):
+    (tmp_path / "note.md").write_text("# Note")
+    (tmp_path / "_logs").mkdir()
+    (tmp_path / "_logs" / "server.log").write_text("log line 1\nlog line 2\n")
+
+    service = VaultService(tmp_path)
+    note_paths = {n.path for n in service.list_notes()}
+    pdf_paths = set(service.list_pdfs())
+
+    assert "note.md" in note_paths
+    assert not any(p.endswith(".log") for p in note_paths | pdf_paths)
+
+
 def test_read_note_parses_frontmatter_and_body():
     service = VaultService(FIXTURES)
     note = service.read_note("headings.md")

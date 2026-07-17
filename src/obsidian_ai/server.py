@@ -53,9 +53,19 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def app_lifespan(server: FastMCP) -> AsyncIterator[AppContext]:
-    configure_logging()
     settings = Settings()  # type: ignore[call-arg] # pydantic-settings populates required fields from .env
+    configure_logging(log_file=settings.log_file_path)
     ctx = build_app_context(settings)
+
+    if hasattr(ctx.index_service.embedding_provider, "health_check"):
+        try:
+            ctx.index_service.embedding_provider.health_check()
+        except Exception as exc:  # noqa: BLE001 - log and continue; read-only tools don't need Ollama
+            logger.error(
+                "embedding provider health check failed at startup - search/create/update "
+                "will fail until this is fixed: %s",
+                exc,
+            )
 
     logger.info("running startup reconciliation...")
     # Run in a thread so a slow first index doesn't block the event loop entirely -

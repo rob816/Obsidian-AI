@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-import logging
 import sys
 
 from obsidian_ai.config import Settings, get_embedding_provider, get_vector_store
 from obsidian_ai.indexing.pipeline import IndexPipeline
 from obsidian_ai.indexing.state_store import StateStore
+from obsidian_ai.logging_setup import configure_logging
 from obsidian_ai.services.vault_service import VaultService
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(message)s")
-    settings = Settings()
+    settings = Settings()  # type: ignore[call-arg] # pydantic-settings populates required fields from .env
+    configure_logging(log_file=settings.log_file_path)
 
     embedding_provider = get_embedding_provider(settings)
     if hasattr(embedding_provider, "health_check"):
@@ -30,9 +30,12 @@ def main() -> None:
     report = pipeline.reconcile_full_vault()
     print(
         f"indexed={len(report.indexed)} unchanged={len(report.unchanged)} "
-        f"deleted={len(report.deleted)} errors={len(report.errors)}",
+        f"skipped={len(report.skipped)} deleted={len(report.deleted)} "
+        f"errors={len(report.errors)}",
         file=sys.stderr,
     )
+    for path in report.skipped:
+        print(f"  SKIPPED {path}: no extractable text (likely a scanned PDF)", file=sys.stderr)
     for path, error in report.errors.items():
         print(f"  ERROR {path}: {error}", file=sys.stderr)
 

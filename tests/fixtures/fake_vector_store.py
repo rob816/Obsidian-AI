@@ -17,9 +17,7 @@ class FakeVectorStore:
 
     def delete_stale(self, path: str, keep_below: int) -> None:
         stale_ids = [
-            rid
-            for rid, r in self.records.items()
-            if r.path == path and r.chunk_index >= keep_below
+            rid for rid, r in self.records.items() if r.path == path and r.chunk_index >= keep_below
         ]
         for rid in stale_ids:
             del self.records[rid]

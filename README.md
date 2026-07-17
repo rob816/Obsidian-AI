@@ -59,5 +59,26 @@ Restart Claude Desktop afterward.
 ```sh
 uv run pytest            # unit + integration tests (no live Ollama required)
 uv run ruff check .
+uv run ruff format .
 uv run mypy src
+```
+
+Logs go to stderr and to `LOG_FILE_PATH` (see `.env.example`) - by default
+`./data/server.log`, but safe to point inside the vault itself (e.g.
+`VAULT_PATH/_logs/server.log`) if you'd rather read it there: `.log` files are never
+treated as indexable content, so this doesn't affect search or the watcher.
+
+### Pre-commit hooks
+
+One-time setup (already done in this checkout, but needed again after a fresh clone):
+
+```sh
+uv run pre-commit install
+```
+
+This runs `ruff check`, `ruff format`, and `mypy` on every commit. To run it manually
+against everything without committing:
+
+```sh
+uv run pre-commit run --all-files
 ```
