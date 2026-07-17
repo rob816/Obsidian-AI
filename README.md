@@ -241,6 +241,15 @@ concrete instance of the requirement above.
    resulting duplicate won't be specially flagged, just indexed as an ordinary note.
    Only matters if you actually hit that race; letting each device sync before
    editing on another avoids it entirely.
+7. To read a vault's logs from any device, give each machine's checkout a **distinct**
+   `LOG_FILE_PATH` inside the vault's `_logs/` folder (e.g.
+   `VAULT_PATH/_logs/server-windows.log`, `VAULT_PATH/_logs/server-mac.log`) rather
+   than pointing every machine at the same filename. Distinct filenames mean no two
+   processes ever write the same file, so there's no conflict-copy risk - and since
+   they all live inside the synced vault, any device can read any machine's log.
+   (Pointing multiple machines' `LOG_FILE_PATH` at one shared filename works too, but
+   risks Drive conflict-copying it if both happen to write at nearly the same
+   moment - harmless since logs aren't load-bearing, but avoidable for free.)
 
 ## Development
 
