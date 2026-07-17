@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+from datetime import datetime
 from pathlib import Path
 
 import frontmatter
@@ -23,6 +25,10 @@ class NoteAlreadyExistsError(FileExistsError):
 
 class InvalidNotePathError(ValueError):
     """Raised when a note path doesn't end in .md."""
+
+
+class InvalidTrashPathError(ValueError):
+    """Raised when a move_to_trash() target is the vault root or an internal/hidden path."""
 
 
 class VaultService:
@@ -99,3 +105,38 @@ class VaultService:
 
         full_path.write_text(frontmatter.dumps(post, sort_keys=False), encoding="utf-8")
         return NoteContent(path=relative_path, frontmatter=dict(post.metadata), body=post.content)
+
+    def paths_under(self, relative_path: str) -> list[str]:
+        """All currently-indexable (*.md/*.pdf) paths equal to relative_path, or nested
+        under it if relative_path is a folder. Used to know what to remove from the
+        search index before/after moving something to trash."""
+        candidates = [n.path for n in self.list_notes()] + self.list_pdfs()
+        prefix = relative_path.rstrip("/") + "/"
+        return [p for p in candidates if p == relative_path or p.startswith(prefix)]
+
+    def move_to_trash(self, relative_path: str) -> str:
+        """Moves a note or folder (and everything inside it) to .trash/ instead of
+        deleting it - the same folder Obsidian's own "delete" action uses, so
+        anything moved here can be recovered from within Obsidian afterward.
+
+        Returns the new relative path the content was moved to.
+        """
+        if not relative_path or relative_path in (".", "/"):
+            raise InvalidTrashPathError("refusing to trash the vault root")
+        if any(part.startswith(".") for part in Path(relative_path).parts):
+            raise InvalidTrashPathError(
+                f"refusing to trash a hidden/internal path: {relative_path!r}"
+            )
+
+        full_path = self._resolve(relative_path)
+        if not full_path.exists():
+            raise NoteNotFoundError(relative_path)
+
+        dest = self.vault_path / ".trash" / relative_path
+        if dest.exists():
+            timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
+            dest = dest.parent / f"{dest.name} ({timestamp})"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+
+        shutil.move(str(full_path), str(dest))
+        return dest.relative_to(self.vault_path).as_posix()

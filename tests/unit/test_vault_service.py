@@ -4,6 +4,7 @@ import pytest
 
 from obsidian_ai.services.vault_service import (
     InvalidNotePathError,
+    InvalidTrashPathError,
     NoteAlreadyExistsError,
     NoteNotFoundError,
     PathTraversalError,
@@ -129,3 +130,75 @@ def test_update_missing_note_raises(tmp_path: Path):
     service = VaultService(tmp_path)
     with pytest.raises(NoteNotFoundError):
         service.update_note("does-not-exist.md", body="x")
+
+
+def test_move_to_trash_relocates_a_single_note(tmp_path: Path):
+    service = VaultService(tmp_path)
+    service.create_note("note.md", body="content")
+
+    new_path = service.move_to_trash("note.md")
+
+    assert new_path == ".trash/note.md"
+    assert not (tmp_path / "note.md").exists()
+    assert (tmp_path / ".trash" / "note.md").read_text() != ""
+    assert "note.md" not in {n.path for n in service.list_notes()}
+
+
+def test_move_to_trash_relocates_a_whole_folder(tmp_path: Path):
+    service = VaultService(tmp_path)
+    service.create_note("Test/a.md", body="a")
+    service.create_note("Test/b.md", body="b")
+
+    new_path = service.move_to_trash("Test")
+
+    assert new_path == ".trash/Test"
+    assert not (tmp_path / "Test").exists()
+    assert (tmp_path / ".trash" / "Test" / "a.md").exists()
+    assert (tmp_path / ".trash" / "Test" / "b.md").exists()
+    assert not any(n.path.startswith("Test/") for n in service.list_notes())
+
+
+def test_move_to_trash_disambiguates_name_collisions(tmp_path: Path):
+    service = VaultService(tmp_path)
+    service.create_note("note.md", body="first")
+    service.move_to_trash("note.md")
+
+    service.create_note("note.md", body="second")
+    new_path = service.move_to_trash("note.md")
+
+    assert new_path != ".trash/note.md"
+    assert new_path.startswith(".trash/note.md (")
+    # the first trashed copy must still be intact, not overwritten
+    assert "first" in (tmp_path / ".trash" / "note.md").read_text()
+
+
+def test_move_to_trash_rejects_hidden_paths(tmp_path: Path):
+    service = VaultService(tmp_path)
+    (tmp_path / ".obsidian").mkdir()
+    (tmp_path / ".obsidian" / "config").write_text("{}")
+
+    with pytest.raises(InvalidTrashPathError):
+        service.move_to_trash(".obsidian/config")
+
+
+def test_move_to_trash_rejects_vault_root(tmp_path: Path):
+    service = VaultService(tmp_path)
+    with pytest.raises(InvalidTrashPathError):
+        service.move_to_trash("")
+
+
+def test_move_to_trash_missing_path_raises(tmp_path: Path):
+    service = VaultService(tmp_path)
+    with pytest.raises(NoteNotFoundError):
+        service.move_to_trash("does-not-exist.md")
+
+
+def test_paths_under_matches_folder_contents_and_single_notes(tmp_path: Path):
+    service = VaultService(tmp_path)
+    service.create_note("Test/a.md", body="a")
+    service.create_note("Test/b.md", body="b")
+    service.create_note("outside.md", body="c")
+
+    assert set(service.paths_under("Test")) == {"Test/a.md", "Test/b.md"}
+    assert service.paths_under("outside.md") == ["outside.md"]
+    assert service.paths_under("does-not-exist") == []

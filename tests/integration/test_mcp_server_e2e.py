@@ -4,8 +4,8 @@ Marked requires_ollama and excluded from default `pytest` runs - this is a manua
 regression check, not something CI should depend on a live Ollama instance for.
 
 Deliberately only exercises read-only tools here - this runs against the user's
-real vault, not a tmp fixture, so create_note/update_note are covered by the
-tmp_path-based unit/integration tests instead, never here.
+real vault, not a tmp fixture, so create_note/update_note/move_to_trash are covered
+by the tmp_path-based unit/integration tests instead, never here.
 """
 
 import pytest
@@ -28,6 +28,7 @@ async def test_tools_are_registered_and_callable():
             "get_context",
             "create_note",
             "update_note",
+            "move_to_trash",
         }
 
         result = await session.call_tool("list_notes", {})

@@ -89,7 +89,15 @@ async def app_lifespan(server: FastMCP) -> AsyncIterator[AppContext]:
 mcp = FastMCP("obsidian-ai", lifespan=app_lifespan)
 
 # Importing these registers their @mcp.tool()-decorated functions on import.
-from obsidian_ai.tools import context, create, list_notes, read, search, update  # noqa: E402,F401
+from obsidian_ai.tools import (  # noqa: E402,F401
+    context,
+    create,
+    list_notes,
+    read,
+    search,
+    trash,
+    update,
+)
 
 
 def main() -> None:

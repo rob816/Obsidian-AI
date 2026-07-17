@@ -125,6 +125,33 @@ def test_scanned_pdf_is_skipped_not_errored(tmp_path: Path):
     assert "scanned.pdf" not in second.skipped
 
 
+def test_move_to_trash_clears_index_for_whole_folder(tmp_path: Path):
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    vault_service = VaultService(vault)
+    vault_service.create_note("Test/a.md", body="# A\n\nContent A.")
+    vault_service.create_note("Test/b.md", body="# B\n\nContent B.")
+    vault_service.create_note("keep.md", body="# Keep\n\nUnrelated note.")
+
+    pipeline = _make_pipeline(vault, tmp_path)
+    pipeline.reconcile_full_vault()
+    results_before = pipeline.vector_store.search([0.0] * 8, limit=100, include_conflicts=True)
+    assert {r.path for r in results_before} >= {"Test/a.md", "Test/b.md", "keep.md"}
+
+    # This is exactly what tools/trash.py's move_to_trash tool does: find affected
+    # indexed paths first, move the folder, then clear each affected path from the index.
+    affected = vault_service.paths_under("Test")
+    vault_service.move_to_trash("Test")
+    for path in affected:
+        pipeline.delete_path(path)
+
+    results_after = pipeline.vector_store.search([0.0] * 8, limit=100, include_conflicts=True)
+    remaining_paths = {r.path for r in results_after}
+    assert remaining_paths == {"keep.md"}
+    assert (vault / ".trash" / "Test" / "a.md").exists()
+    assert (vault / ".trash" / "Test" / "b.md").exists()
+
+
 def test_deleting_file_from_disk_removes_it_from_index(tmp_path: Path):
     vault = tmp_path / "vault"
     vault.mkdir()
