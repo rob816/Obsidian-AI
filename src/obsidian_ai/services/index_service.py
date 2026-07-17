@@ -14,7 +14,9 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import TypeVar
 
 from obsidian_ai.embeddings.base import EmbeddingProvider
 from obsidian_ai.indexing.cross_process_lock import CrossProcessLock
@@ -22,6 +24,8 @@ from obsidian_ai.indexing.pipeline import IndexPipeline, ReconcileReport, Reinde
 from obsidian_ai.indexing.watcher import VaultWatcher
 from obsidian_ai.models.chunk import SearchResult
 from obsidian_ai.vectorstore.base import VectorStore
+
+T = TypeVar("T")
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +88,44 @@ class IndexService:
     def reconcile_full_vault(self) -> ReconcileReport:
         with self._write_lock, self._cross_process_lock:
             return self.pipeline.reconcile_full_vault()
+
+    def perform_write(self, write_fn: Callable[[], tuple[str, T]]) -> tuple[str, T]:
+        """For tools that write to the vault directly (create_note/update_note): runs
+        write_fn() - which must perform the actual VaultService write and return
+        (relative_path, result) - then reindexes that path, all under ONE lock
+        acquisition.
+
+        This must NOT call self.reindex_path()/self.delete_path() internally (those
+        acquire the lock themselves) - flock blocks a second exclusive request on any
+        new file descriptor even from the same process, so nesting them here would
+        deadlock. Calls self.pipeline.reindex_path() directly instead, inside the
+        single lock already held.
+
+        Combining the write and the reindex under one acquisition (rather than two
+        separate locked calls) is the actual point: it closes the window where a
+        second process could write to the same path in between this process's write
+        and its reindex.
+        """
+        with self._write_lock, self._cross_process_lock:
+            relative_path, result = write_fn()
+            self.pipeline.reindex_path(relative_path)
+        self._mark_self_written(relative_path)
+        return relative_path, result
+
+    def perform_delete(
+        self, write_fn: Callable[[], tuple[str, list[str]]]
+    ) -> tuple[str, list[str]]:
+        """For move_to_trash: runs write_fn() - which must perform the actual move and
+        return (new_path, affected_paths_to_clear_from_index) - then clears every
+        affected path from the index, all under ONE lock acquisition. Same
+        no-nested-locking constraint as perform_write()."""
+        with self._write_lock, self._cross_process_lock:
+            new_path, affected_paths = write_fn()
+            for affected in affected_paths:
+                self.pipeline.delete_path(affected)
+        for affected in affected_paths:
+            self._mark_self_written(affected)
+        return new_path, affected_paths
 
     def _mark_self_written(self, relative_path: str) -> None:
         now = time.monotonic()

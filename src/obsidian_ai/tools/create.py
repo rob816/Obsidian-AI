@@ -38,15 +38,21 @@ def create_note(
     separately from ordinary notes via search.
     """
     app: AppContext = ctx.request_context.lifespan_context
-    if memory_type is not None:
-        relative_path = app.memory_service.remember(
-            memory_type, title=path, body=body, frontmatter_data=frontmatter
-        )
-    else:
-        app.vault_service.create_note(path, body=body, frontmatter_data=frontmatter)
-        relative_path = path
 
-    app.index_service.reindex_path(relative_path)
+    def do_write() -> tuple[str, None]:
+        if memory_type is not None:
+            relative_path = app.memory_service.remember(
+                memory_type, title=path, body=body, frontmatter_data=frontmatter
+            )
+        else:
+            app.vault_service.create_note(path, body=body, frontmatter_data=frontmatter)
+            relative_path = path
+        return relative_path, None
+
+    # The write and its reindex happen under one lock acquisition (see
+    # IndexService.perform_write) so a concurrent process - e.g. another open Claude
+    # Desktop chat - can't write to this same path in the gap between them.
+    relative_path, _ = app.index_service.perform_write(do_write)
     logger.info(
         "create_note path=%r memory_type=%r -> %r (%d chars)",
         path,

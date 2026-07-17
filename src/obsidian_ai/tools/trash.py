@@ -29,10 +29,16 @@ def move_to_trash(path: str, ctx: Context) -> str:
     Returns the new path the content was moved to.
     """
     app: AppContext = ctx.request_context.lifespan_context
-    affected_paths = app.vault_service.paths_under(path)
-    new_path = app.vault_service.move_to_trash(path)
-    for affected in affected_paths:
-        app.index_service.delete_path(affected)
+
+    def do_write() -> tuple[str, list[str]]:
+        affected_paths = app.vault_service.paths_under(path)
+        new_path = app.vault_service.move_to_trash(path)
+        return new_path, affected_paths
+
+    # Scanning affected paths, moving, and clearing the index all happen under one
+    # lock acquisition (see IndexService.perform_delete), so a concurrent process
+    # can't write something new into this path between the scan and the move.
+    new_path, affected_paths = app.index_service.perform_delete(do_write)
     logger.info(
         "move_to_trash path=%r -> %r (%d indexed entries cleared)",
         path,

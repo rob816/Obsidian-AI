@@ -28,8 +28,18 @@ def update_note(
     frontmatter block do not survive this round-trip (a known limitation).
     """
     app: AppContext = ctx.request_context.lifespan_context
-    result = app.vault_service.update_note(path, frontmatter_updates=frontmatter_updates, body=body)
-    app.index_service.reindex_path(path)
+
+    def do_write() -> tuple[str, NoteContent]:
+        result = app.vault_service.update_note(
+            path, frontmatter_updates=frontmatter_updates, body=body
+        )
+        return path, result
+
+    # The read-modify-write and its reindex happen under one lock acquisition (see
+    # IndexService.perform_write), closing the classic lost-update race: two
+    # concurrent processes both reading the old content, both applying their own
+    # edit, and one silently clobbering the other's write.
+    _, result = app.index_service.perform_write(do_write)
     logger.info(
         "update_note path=%r frontmatter_keys=%s body_replaced=%s",
         path,

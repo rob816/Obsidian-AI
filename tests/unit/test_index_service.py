@@ -84,3 +84,50 @@ def test_watcher_change_after_the_suppression_window_is_not_suppressed(tmp_path:
 
     service._handle_watcher_change("note.md")
     assert pipeline.reindex_calls == ["note.md", "note.md"]
+
+
+def test_perform_write_runs_write_fn_then_reindexes_its_returned_path(tmp_path: Path):
+    service, pipeline = _make_service(tmp_path)
+
+    def do_write():
+        return "note.md", "some result"
+
+    relative_path, result = service.perform_write(do_write)
+
+    assert relative_path == "note.md"
+    assert result == "some result"
+    assert pipeline.reindex_calls == ["note.md"]
+
+
+def test_perform_write_does_not_deadlock_on_repeated_calls(tmp_path: Path):
+    """Regression guard: perform_write must call pipeline.reindex_path() directly,
+    never self.reindex_path()/self.delete_path() (which would re-acquire the same
+    cross-process lock via a fresh file descriptor and block forever)."""
+    service, pipeline = _make_service(tmp_path)
+
+    for i in range(3):
+        service.perform_write(lambda i=i: (f"note-{i}.md", None))
+
+    assert pipeline.reindex_calls == ["note-0.md", "note-1.md", "note-2.md"]
+
+
+def test_perform_delete_runs_write_fn_then_clears_all_affected_paths(tmp_path: Path):
+    service, pipeline = _make_service(tmp_path)
+
+    def do_write():
+        return ".trash/Folder", ["Folder/a.md", "Folder/b.md"]
+
+    new_path, affected = service.perform_delete(do_write)
+
+    assert new_path == ".trash/Folder"
+    assert affected == ["Folder/a.md", "Folder/b.md"]
+    assert pipeline.delete_calls == ["Folder/a.md", "Folder/b.md"]
+
+
+def test_perform_delete_does_not_deadlock_on_repeated_calls(tmp_path: Path):
+    service, pipeline = _make_service(tmp_path)
+
+    for i in range(3):
+        service.perform_delete(lambda i=i: (f".trash/note-{i}.md", [f"note-{i}.md"]))
+
+    assert pipeline.delete_calls == ["note-0.md", "note-1.md", "note-2.md"]
