@@ -32,6 +32,15 @@ class DriveSyncStatus:
 
 
 @dataclass
+class FilenameCompatIssue:
+    """A vault path whose name can't survive every synced platform - see
+    indexing/filename_compat.py. `problem` says what's wrong and where it breaks."""
+
+    path: str
+    problem: str
+
+
+@dataclass
 class SystemStatus:
     vault_path: str
     ollama_reachable: bool
@@ -43,3 +52,4 @@ class SystemStatus:
     vault_file_count: int
     last_reconciliation: ReconciliationSummary | None
     drive_sync: DriveSyncStatus
+    incompatible_filenames: list[FilenameCompatIssue]

@@ -10,6 +10,7 @@ import logging
 from mcp.server.fastmcp import Context
 
 from obsidian_ai.indexing.drive_sync_status import check_drive_sync_status
+from obsidian_ai.indexing.filename_compat import check_filename_compat
 from obsidian_ai.models.status import DriveSyncStatus, SystemStatus
 from obsidian_ai.server import AppContext, mcp
 
@@ -23,7 +24,10 @@ def get_status(ctx: Context) -> SystemStatus:
     is running, how many notes/chunks are currently indexed vs. how many indexable
     files exist in the vault, the outcome of the last full-vault reconciliation, and
     (best-effort) how many of those files Google Drive for Desktop has confirmed
-    synced to the cloud, if the vault lives in a Drive-mirrored folder.
+    synced to the cloud, if the vault lives in a Drive-mirrored folder. Also lists
+    vault filenames that can't survive every platform the vault syncs to
+    (Windows/Android forbid characters that macOS allows) - such names sync
+    inconsistently or fail outright on other devices.
 
     Always safe to call - read-only, no vault writes.
     """
@@ -62,6 +66,7 @@ def get_status(ctx: Context) -> SystemStatus:
         vault_file_count=len(relative_paths),
         last_reconciliation=index_service.last_reconciliation,
         drive_sync=drive_sync,
+        incompatible_filenames=check_filename_compat(relative_paths),
     )
     logger.info(
         "get_status ollama_reachable=%s watcher_running=%s indexed_notes=%d/%d",
