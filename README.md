@@ -253,12 +253,10 @@ concrete instance of the requirement above.
 
 ### Syncing vaults via iCloud Drive
 
-iCloud Drive also satisfies the requirement above, with two caveats worth knowing
-before you pick it over Drive. It's **Mac/iOS only** - there's no reliable Mac↔Windows
-story here (iCloud for Windows serves placeholders and isn't recommended for this), so
-this path is for syncing between Apple machines. And iCloud's default "Optimize Mac
-Storage" actively evicts files to on-demand placeholders to reclaim disk - exactly what
-breaks direct filesystem access - so you have to turn it off.
+iCloud Drive also satisfies the requirement above. It's **macOS only** here - iCloud
+for Windows serves placeholder files rather than mirroring real ones. And iCloud's
+default "Optimize Mac Storage" evicts files to on-demand placeholders to reclaim disk -
+exactly what breaks direct filesystem access - so you have to turn it off.
 
 1. On **every** Mac, turn off placeholder eviction: **System Settings → [your name] →
    iCloud → iCloud Drive**, and turn **off "Optimize Mac Storage"** (older macOS:
