@@ -251,6 +251,48 @@ concrete instance of the requirement above.
    risks Drive conflict-copying it if both happen to write at nearly the same
    moment - harmless since logs aren't load-bearing, but avoidable for free.)
 
+### Syncing vaults via iCloud Drive
+
+iCloud Drive also satisfies the requirement above, with two caveats worth knowing
+before you pick it over Drive. It's **Mac/iOS only** - there's no reliable Mac↔Windows
+story here (iCloud for Windows serves placeholders and isn't recommended for this), so
+this path is for syncing between Apple machines. And iCloud's default "Optimize Mac
+Storage" actively evicts files to on-demand placeholders to reclaim disk - exactly what
+breaks direct filesystem access - so you have to turn it off.
+
+1. On **every** Mac, turn off placeholder eviction: **System Settings → [your name] →
+   iCloud → iCloud Drive**, and turn **off "Optimize Mac Storage"** (older macOS:
+   iCloud Drive → Options…). Left on, iCloud is free to replace any note with a
+   zero-byte `.icloud` stub whenever it wants the space back, and `VaultService` then
+   sees the stub instead of your note.
+2. The real local iCloud Drive root is
+   `~/Library/Mobile Documents/com~apple~CloudDocs/`. Inside it, create
+   `Obsidian Vaults/<VaultName>/`. Fully quit Obsidian and Claude Desktop, then move
+   (not copy) the vault's real folder there. Re-point Obsidian at the new location, and
+   point that checkout's `VAULT_PATH` at it too.
+3. **Verify there are no evicted placeholders before trusting it** - a placeholder is a
+   hidden `.<name>.icloud` stub standing in for a file that isn't really on disk.
+   Anything found means that content is not local:
+   ```sh
+   find "<vault path>" -name "*.icloud"     # should print nothing
+   brctl download "<vault path>"            # force-download the whole tree if it doesn't
+   ```
+   `brctl download` pulls everything back to real local files; with eviction off from
+   step 1, it then stays that way.
+4. That's it for sync itself - iCloud picks up every change in the background, whether
+   or not Obsidian is open. To add the same vault on another Mac, wait for
+   `Obsidian Vaults/<VaultName>/` to sync down there (again with "Optimize Mac Storage"
+   off), then open it in Obsidian and set up a checkout pointing `VAULT_PATH` at that
+   Mac's copy of the same folder.
+5. The same two footnotes as the Drive section apply: conflict-copy detection only
+   recognizes Nextcloud-style `"(conflicted copy"` names, not iCloud's, so a
+   simultaneous two-device edit yields an ordinary-looking duplicate rather than a
+   flagged one (let each Mac sync before editing on another to avoid it); and give each
+   machine a **distinct** `LOG_FILE_PATH` under the vault's `_logs/` folder so no two
+   processes ever write the same file. Note there is no iCloud equivalent of the
+   `drive_sync` field in `get_status` - that best-effort sync readout reads Google
+   Drive's own local database and is Drive-specific.
+
 ## Development
 
 ```sh
