@@ -49,3 +49,40 @@ class SearchResult:
     is_memory: bool
     memory_type: str | None
     score: float
+
+
+@dataclass
+class SearchHit:
+    """What a search tool actually sends to the model - deliberately thinner than SearchResult.
+
+    SearchResult is the internal vocabulary: IndexService, the VectorStore Protocol and
+    the tests all read its full field set, and the indexing tests use chunk_index /
+    source_type / memory_type as their observation point. None of that needs to reach the
+    model, and every field costs tokens once per result.
+
+    Dropped on purpose:
+    - is_conflict_copy is always False here - LanceDBVectorStore.search filters conflict
+      copies out before returning, so it was a constant repeated once per hit.
+    - is_memory and memory_type are readable from the path (_memory/{type}/...).
+    - source_type is readable from the extension.
+    - chunk_index isn't actionable; read_note takes a path.
+
+    score is rounded because a float64 like 0.4821374464035034 spends characters on
+    precision no decision uses.
+    """
+
+    path: str
+    text: str
+    heading_trail: list[str]
+    links: list[str]
+    score: float
+
+    @classmethod
+    def from_result(cls, result: SearchResult) -> "SearchHit":
+        return cls(
+            path=result.path,
+            text=result.text,
+            heading_trail=result.heading_trail,
+            links=result.links,
+            score=round(result.score, 3),
+        )

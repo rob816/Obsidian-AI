@@ -36,7 +36,10 @@ def restore_read_note():
     from obsidian_ai.tools.read import read_note
 
     mcp.remove_tool("read_note")
-    mcp.add_tool(read_note, description=original)
+    # structured_output=False must be repeated on every re-registration, here included:
+    # restoring without it leaks an outputSchema into the shared mcp instance and every
+    # later test sees it (test_tool_surface catches exactly that).
+    mcp.add_tool(read_note, description=original, structured_output=False)
 
 
 def _context(vault_path: Path, max_paths: int = 300) -> AppContext:

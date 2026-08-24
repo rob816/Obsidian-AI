@@ -1,7 +1,7 @@
-"""Owns VectorStore + EmbeddingProvider + IndexPipeline; exposes search/get_context; serializes writes.
+"""Owns VectorStore + EmbeddingProvider + IndexPipeline; exposes search; serializes writes.
 
 All mutating access to the vector store / state store (from tool calls AND the
-watcher thread) goes through the lock here - reads (search/get_context) don't wait on
+watcher thread) goes through the lock here - reads (search) don't wait on
 it. This also acquires a cross-process file lock: Claude Desktop spawns one server
 subprocess PER OPEN CHAT that references this tool, so with more than one chat open,
 multiple independent processes share the same on-disk index. threading.Lock alone
@@ -79,11 +79,6 @@ class IndexService:
     ) -> list[SearchResult]:
         vector = self.embedding_provider.embed([query])[0]
         return self.vector_store.search(vector, limit=limit, include_conflicts=include_conflicts)
-
-    def get_context(self, query: str, limit: int = 10) -> list[SearchResult]:
-        """Same as search() for now - memory-weighted prioritization is a Milestone 7
-        follow-up once real usage shows whether the plain is_memory filter is too coarse."""
-        return self.search(query, limit=limit)
 
     def reindex_path(self, relative_path: str) -> ReindexOutcome:
         with self._write_lock, self._cross_process_lock:

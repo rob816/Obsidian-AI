@@ -25,7 +25,6 @@ async def test_tools_are_registered_and_callable():
             "search_notes",
             "read_note",
             "list_notes",
-            "get_context",
             "create_note",
             "update_note",
             "move_to_trash",
@@ -37,3 +36,10 @@ async def test_tools_are_registered_and_callable():
 
         result = await session.call_tool("search_notes", {"query": "hardware policy", "limit": 3})
         assert result.content
+
+        # Every tool here sets structured_output=False, because Claude Desktop reads the
+        # `content` block and ignores structuredContent - sending both meant paying for
+        # each result twice plus an unused outputSchema. Turning it back on for any one
+        # tool would silently restore that cost, so assert the absence.
+        assert result.structuredContent is None
+        assert all(t.outputSchema is None for t in tools.tools)

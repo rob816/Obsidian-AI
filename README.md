@@ -12,11 +12,10 @@ indexing, embeddings, and storage never leave your machine.
   *means*, not just which words it uses - stored locally in a small vector database
   (LanceDB). Embeddings are generated locally by Ollama; nothing about your notes is
   sent anywhere to build the index.
-- Claude Desktop talks to this indexed vault through eight narrow, named tools:
-  `search_notes`, `read_note`, `list_notes`, `get_context`, `create_note`,
-  `get_status` (read-only, always freely allowed), plus `update_note` and
-  `move_to_trash`, which ask for your confirmation before changing or removing
-  anything that already exists. There is no tool that permanently deletes anything -
+- Claude Desktop talks to this indexed vault through seven narrow, named tools:
+  `search_notes`, `read_note`, `list_notes`, `create_note`, `get_status` (read-only,
+  always freely allowed), plus `update_note` and `move_to_trash`, which ask for your
+  confirmation before changing or removing anything that already exists. There is no tool that permanently deletes anything -
   `move_to_trash` only moves content into Obsidian's own `.trash/` folder, recoverable
   exactly like a normal Obsidian delete.
 - A file watcher keeps the index in sync automatically while the server runs, and a
@@ -24,6 +23,28 @@ indexing, embeddings, and storage never leave your machine.
 - At startup the server also lists the vault's files into `read_note`'s tool
   description, so Claude already knows what the vault contains and can open a note
   directly instead of searching for it first. See "The vault map" below.
+
+## A note on token cost
+
+Everything this server sends occupies room in the conversation, so the tool surface is
+kept deliberately lean. Two decisions are worth knowing about if you're reading the code
+and wondering why it looks the way it does.
+
+**Tools declare `structured_output=False`.** MCP lets a tool return a typed
+`structuredContent` payload alongside the human-readable `content` block, and FastMCP
+sends *both* - the same data twice - plus a JSON Schema for it in every tool listing.
+Claude Desktop reads the `content` block and ignores `structuredContent` entirely
+(measured with a probe server whose two copies carried different marker strings; only the
+`content` one ever came back). Turning it off removed roughly 2,000 tokens per
+conversation and about half of every tool result, with nothing lost. The cost is that
+this server is less strongly typed for other MCP clients, which is a deliberate trade:
+`content` is valid MCP and Claude Desktop is what this is built for.
+
+**`search_notes` returns fewer fields than the index holds.** Results carry the path,
+matching text, heading trail, wikilinks and a rounded score. Things derivable from the
+path (whether it's a memory note, whether it's a PDF) or not actionable (chunk index)
+aren't sent, since each costs tokens once per result. The index itself still stores all
+of it.
 
 ## Prerequisites
 

@@ -17,17 +17,15 @@ from obsidian_ai.server import AppContext, mcp
 logger = logging.getLogger(__name__)
 
 
-@mcp.tool()
+# structured_output=False: Claude Desktop reads the unstructured `content` block and
+# ignores structuredContent, so leaving it on sent every result twice and published an
+# unused outputSchema. See tools/search.py for the measurement.
+@mcp.tool(structured_output=False)
 def get_status(ctx: Context) -> SystemStatus:
-    """Report the health of the local pieces backing this server: whether the
-    embedding provider (Ollama) is reachable, whether the background file watcher
-    is running, how many notes/chunks are currently indexed vs. how many indexable
-    files exist in the vault, the outcome of the last full-vault reconciliation, and
-    (best-effort) how many of those files Google Drive for Desktop has confirmed
-    synced to the cloud, if the vault lives in a Drive-mirrored folder. Also lists
-    vault filenames that can't survive every platform the vault syncs to
-    (Windows/Android forbid characters that macOS allows) - such names sync
-    inconsistently or fail outright on other devices.
+    """Health of the local pieces backing this server: whether Ollama is reachable and
+    the file watcher running, indexed notes/chunks against the vault's indexable files,
+    the last reconciliation's outcome, best-effort Google Drive sync counts, and any
+    filenames that are illegal on Windows/Android and so sync badly to other devices.
 
     Always safe to call - read-only, no vault writes.
     """

@@ -92,7 +92,13 @@ def install_vault_map(ctx: AppContext) -> None:
         # tools on it). The console script entry point doesn't do that.
         logger.warning("vault map: read_note is not registered on this instance, skipping")
         return
-    mcp.add_tool(read_note, description=f"{base_description}\n\n{vault_map}")
+    # structured_output=False must be repeated here: re-registering read_note without it
+    # would quietly restore the outputSchema and the duplicated result copy.
+    mcp.add_tool(
+        read_note,
+        description=f"{base_description}\n\n{vault_map}",
+        structured_output=False,
+    )
     logger.info("vault map: %d paths added to read_note's description", len(paths))
 
 
@@ -142,7 +148,6 @@ mcp = FastMCP("obsidian-ai", lifespan=app_lifespan)
 
 # Importing these registers their @mcp.tool()-decorated functions on import.
 from obsidian_ai.tools import (  # noqa: E402,F401
-    context,
     create,
     list_notes,
     read,

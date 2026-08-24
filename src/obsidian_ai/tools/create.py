@@ -13,7 +13,10 @@ from obsidian_ai.server import AppContext, mcp
 logger = logging.getLogger(__name__)
 
 
-@mcp.tool()
+# structured_output=False: Claude Desktop reads the unstructured `content` block and
+# ignores structuredContent, so leaving it on sent every result twice and published an
+# unused outputSchema. See tools/search.py for the measurement.
+@mcp.tool(structured_output=False)
 def create_note(
     path: str,
     ctx: Context,
@@ -23,19 +26,15 @@ def create_note(
 ) -> NoteContent:
     """Create a new markdown note.
 
-    For an ordinary note, `path` is the vault-relative path to create (must end in
-    .md), including whichever folder it belongs in - any missing folders are
-    created automatically. Before deciding where to put a new note, prefer calling
-    list_notes() to see the vault's existing folder structure and place the note
-    alongside similar existing notes when a clear match exists; if it's genuinely
-    unclear which folder fits (or none of the existing folders seem right), ask the
-    user rather than guessing.
+    `path` is the vault-relative path to create (must end in .md); missing folders are
+    created automatically. read_note's description lists the vault's existing structure -
+    put the note alongside similar ones where there is a clear match, and ask rather than
+    guess when none fits.
 
-    To store a durable fact for long-term memory instead of an ordinary note, pass
-    `memory_type` (one of: projects, preferences, decisions, goals, ideas) and use
-    `path` as the note's title - it will be created under _memory/{memory_type}/
-    with an auto-generated filename, tagged so it can be retrieved/prioritized
-    separately from ordinary notes via search.
+    To store a durable fact instead of an ordinary note, pass `memory_type` (projects,
+    preferences, decisions, goals or ideas) and use `path` as the title: it lands under
+    _memory/{memory_type}/ with a generated filename, tagged so search can tell it apart
+    from ordinary notes.
     """
     app: AppContext = ctx.request_context.lifespan_context
 

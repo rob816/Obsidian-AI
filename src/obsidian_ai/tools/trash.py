@@ -14,7 +14,10 @@ from obsidian_ai.server import AppContext, mcp
 logger = logging.getLogger(__name__)
 
 
-@mcp.tool()
+# structured_output=False: Claude Desktop reads the unstructured `content` block and
+# ignores structuredContent, so leaving it on sent every result twice and published an
+# unused outputSchema. See tools/search.py for the measurement.
+@mcp.tool(structured_output=False)
 def move_to_trash(path: str, ctx: Context) -> str:
     """Move a note or folder (and everything inside it) to .trash/, instead of
     deleting it.
