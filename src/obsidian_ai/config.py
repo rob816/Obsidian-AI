@@ -39,6 +39,16 @@ class Settings(BaseSettings):
     # this exists as a kill switch in case a future Drive update makes it misbehave.
     drive_sync_status_enabled: bool = True
 
+    # A compact list of the vault's files, appended to read_note's tool description at
+    # startup (see vault_map.py). Claude Desktop discards the MCP `instructions` field
+    # and does not auto-load resources, so a tool description is the only surface that
+    # reaches the model before its first tool call - measured 2026-08-24. Costs ~666
+    # tokens per chat on a 76-file vault; set false to stop paying that.
+    vault_map_enabled: bool = True
+    # Above this many files the map degrades to folder names plus counts, rather than
+    # putting an unbounded path list into every chat's context.
+    vault_map_max_paths: int = 300
+
 
 def get_vector_store(settings: Settings) -> VectorStore:
     if settings.vector_store_backend == "lancedb":

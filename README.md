@@ -21,6 +21,9 @@ indexing, embeddings, and storage never leave your machine.
   exactly like a normal Obsidian delete.
 - A file watcher keeps the index in sync automatically while the server runs, and a
   full reconciliation pass catches up on any changes made while it wasn't running.
+- At startup the server also lists the vault's files into `read_note`'s tool
+  description, so Claude already knows what the vault contains and can open a note
+  directly instead of searching for it first. See "The vault map" below.
 
 ## Prerequisites
 
@@ -152,6 +155,37 @@ whether Ollama is reachable, whether the watcher is running, and how many notes 
 indexed). If Claude responds with real content from your vault, it's wired up
 correctly. The first time you ask it to change or delete something, you'll see a
 confirmation prompt before it happens - that's expected, not an error.
+
+## The vault map
+
+Asking "explain note X" used to cost three round trips: search the index, read the note
+that came back, then answer. The server now lists every note and PDF path into
+`read_note`'s tool description at startup, so Claude can go straight to reading. Measured
+on a 76-file vault, that took a typical lookup from ~2,086 tokens of tool output down to
+~802, and removed one round trip worth about two seconds.
+
+It lives in a *tool description* for an unobvious reason. MCP has a field designed for
+exactly this - `instructions`, sent in the server's initialize response - and Claude
+Desktop ignores it. Resources aren't automatically loaded either; they have to be
+attached by hand per chat. Tool descriptions are the only thing that reliably reaches
+the model before its first tool call, so that is where the map goes. (Verified against
+Claude Desktop 1.34493.1 in August 2026 with a canary-string probe server. If a future
+version starts honouring `instructions`, that would be a better home - it's worth
+re-testing occasionally.)
+
+The map costs roughly 770 tokens of context in every chat, whether or not you ask about
+the vault. That's the trade: a small fixed cost against a much larger per-lookup one,
+which pays off after a single lookup and keeps paying on every lookup after that. Set
+`VAULT_MAP_ENABLED=false` if you'd rather not.
+
+It stays current on its own. Claude Desktop starts a separate server process for each
+chat, so the map is rebuilt from disk every time you open one - a note you add now shows
+up in your next chat with no reindex or restart. The one gap is a note created *during* a
+chat, which won't appear in that chat's already-loaded map; `list_notes` still finds it.
+
+Past `VAULT_MAP_MAX_PATHS` files (default 300), the map switches to folder names and
+counts rather than listing every path, so a large vault can't quietly push an enormous
+list into every conversation.
 
 ## Running multiple vaults
 

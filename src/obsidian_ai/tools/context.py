@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 @mcp.tool()
-def get_context(query: str, ctx: Context, limit: int = 10) -> list[SearchResult]:
+def get_context(query: str, ctx: Context, limit: int = 5) -> list[SearchResult]:
     """Retrieve the most relevant vault content to use as context for answering a
     question - the same underlying search as search_notes(), intended for the model
     to call when it needs background before responding rather than when the user
