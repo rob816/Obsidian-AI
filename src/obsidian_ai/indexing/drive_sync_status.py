@@ -17,7 +17,10 @@ from pathlib import Path
 
 from obsidian_ai.models.status import DriveSyncStatus
 
-_ROOT_PARENT_SENTINEL = -1
+# A sync root's parent_local_stable_id is a negative id rather than a real item. It's
+# not a fixed value: -1 on some installs, -4 on a Mac whose root_config row has id 4
+# (apparently the negated root_config id). Treat any negative parent as "reached the
+# root" instead of pinning one value, or every path walk fails and nothing matches.
 
 
 def _drivefs_root() -> Path | None:
@@ -59,7 +62,7 @@ def _relative_path_from_root(
     parts: list[str] = []
     seen: set[int] = set()
     current = stable_id
-    while current != _ROOT_PARENT_SENTINEL:
+    while current >= 0:
         if current in seen:
             return None  # cycle - undocumented data, never trust it blindly
         seen.add(current)
